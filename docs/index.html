@@ -1,0 +1,3428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c6e5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flute Coach">
+</head>
+<body>
+<title>Bamboo Flute Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  /* Layout: one column, the flute picture is the hero of every screen. */
+  :root {
+    --bg: #f3f6f0;
+    --surface: #ffffff;
+    --ink: #1d2a22;
+    --muted: #5b6a60;
+    --line: #d6ded2;
+    --bamboo: #d9bf7f;
+    --bamboo-edge: #a8873e;
+    --bamboo-node: #b39552;
+    --finger: #24372c;
+    --hole-covered: #3cc8ff; /* bright light blue: cover this hole */
+    --hole-open: #000000; /* black: leave this hole open */
+    --fire: #ff5a0a; /* fiery orange: the note to play now */
+    --accent: #2c6e5c;
+    --accent-ink: #ffffff;
+    --accent-soft: #dcebe5;
+    --good: #2f7d47;
+    --warn: #a35f00;
+    --bad: #b3261e;
+    --sharp: #0f7f86; /* turquoise: too high */
+    --good-soft: #e1f1e5; --bad-soft: #f8e1df; --sharp-soft: #dcf1f2; --missed-soft: #ececea;
+    --jade: #2c6e5c;
+    --clay: #b0583a;
+    --indigo: #3e4f9a;
+    --plum: #84407a;
+    --font-display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+    --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111713; --surface: #19211c; --ink: #e6ece6; --muted: #9aa79e; --line: #2c3730;
+      --bamboo: #a98f50; --bamboo-edge: #7d6630; --bamboo-node: #8a7238; --finger: #0b100d;
+      --accent: #6cc3a8; --accent-ink: #0d1a15; --accent-soft: #1f3a31;
+      --good: #6fcf8a; --warn: #f0b04a; --bad: #ff8a80; --sharp: #4fd3d9;
+      --good-soft: #1d3324; --bad-soft: #3d2120; --sharp-soft: #163538; --missed-soft: #262b28;
+      --jade: #6cc3a8; --clay: #e08a6b; --indigo: #8c9ef0; --plum: #d08ac6;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111713; --surface: #19211c; --ink: #e6ece6; --muted: #9aa79e; --line: #2c3730;
+    --bamboo: #a98f50; --bamboo-edge: #7d6630; --bamboo-node: #8a7238; --finger: #0b100d;
+    --accent: #6cc3a8; --accent-ink: #0d1a15; --accent-soft: #1f3a31;
+    --good: #6fcf8a; --warn: #f0b04a; --bad: #ff8a80; --sharp: #4fd3d9;
+    --good-soft: #1d3324; --bad-soft: #3d2120; --sharp-soft: #163538; --missed-soft: #262b28;
+    --jade: #6cc3a8; --clay: #e08a6b; --indigo: #8c9ef0; --plum: #d08ac6;
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 12px 40px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+  h1, h2, .note-name, .tuner-note, .done-title { font-family: var(--font-display); text-wrap: balance; }
+  h1 { font-size: 1.6rem; margin: 0; line-height: 1.1; }
+  h2 { font-size: 1.35rem; margin: 0; line-height: 1.2; }
+  p { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* ----- top bar ----- */
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; justify-content: space-between; }
+  .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .brand small { color: var(--muted); }
+  .flute-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .flute-pick .label { color: var(--muted); font-size: .9rem; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px;
+    border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer;
+  }
+  .chip .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--accent)); }
+  .chip[aria-pressed="true"] { border-color: var(--c, var(--accent)); box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)); font-weight: 700; }
+  .flute-jade { --c: var(--jade); } .flute-clay { --c: var(--clay); } .flute-indigo { --c: var(--indigo); } .flute-plum { --c: var(--plum); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 18px;
+    border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 700;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: 400; }
+  .btn.danger { border-color: var(--bad); color: var(--bad); }
+  #mic-btn[data-state="on"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  #mic-btn[data-state="on"]::before {
+    content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .banner { border: 1.5px solid var(--warn); color: var(--ink); background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+
+  /* ----- tabs ----- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1.5px solid var(--line); overflow-x: auto; }
+  .tab {
+    border: 0; background: none; padding: 10px 16px; min-height: 44px; cursor: pointer; color: var(--muted);
+    border-bottom: 3px solid transparent; margin-bottom: -1.5px; font-weight: 700; white-space: nowrap;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* ----- learn ----- */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+  .segmented { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+  .segmented label { position: relative; }
+  .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .segmented span { display: block; padding: 6px 14px; border-radius: 999px; font-weight: 700; color: var(--muted); }
+  .segmented input:checked + span { background: var(--accent-soft); color: var(--ink); }
+  .segmented input:focus-visible + span { outline: 3px solid var(--accent); }
+
+  .stage { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 14px; }
+  .stage-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .note-name { font-size: clamp(3rem, 12vw, 4.5rem); line-height: .9; font-weight: 700; color: var(--accent); min-width: 2.6ch; }
+  .note-meta { display: grid; flex: 1; min-width: 0; }
+  .lyric { font-size: 1.5rem; font-weight: 700; }
+  .beats { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+
+  .picture { width: 100%; overflow: hidden; }
+  svg.flute { width: 100%; height: auto; display: block; }
+  svg.flute .tube { fill: var(--bamboo); stroke: var(--bamboo-edge); stroke-width: 2; }
+  svg.flute .node { stroke: var(--bamboo-node); stroke-width: 4; }
+  svg.flute .mouth { fill: var(--finger); opacity: .55; }
+  svg.flute .hole { stroke: var(--finger); stroke-width: 3; }
+  svg.flute .hole.covered { fill: var(--hole-covered); }
+  svg.flute .hole.open { fill: var(--hole-open); }
+  svg.flute .hole.changed { stroke: var(--warn); stroke-width: 5; animation: blink 1s ease-in-out 3; }
+  @keyframes blink { 50% { stroke-opacity: .25; } }
+  svg.flute text { fill: var(--muted); font: 700 19px var(--font-body); text-anchor: middle; }
+  svg.flute .overblow { fill: var(--warn); }
+  svg.flute .bracket { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+
+  .stage-foot { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
+  .meter-wrap { min-width: 0; }
+  .meter { position: relative; height: 14px; border-radius: 999px; background: var(--line); }
+  .meter .zone { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); border-radius: 999px; }
+  .meter .centre { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--accent); transform: translateX(-1px); }
+  .meter .needle {
+    position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%);
+    background: var(--warn); border: 2px solid var(--surface); transition: left .08s linear;
+  }
+  .meter .needle[data-ok="true"] { background: var(--good); }
+  .meter-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+  .hearing { margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+  .hearing strong { color: var(--ink); }
+  .next { display: grid; grid-template-columns: auto auto; gap: 0 8px; align-items: center; color: var(--muted); }
+  .next .label { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  .next-name { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--ink); }
+  .next .mini { grid-column: 1 / -1; width: 150px; }
+  .hint { min-height: 1.5em; font-weight: 700; }
+  .hint[data-kind="good"] { color: var(--good); }
+  .hint[data-kind="warn"] { color: var(--warn); }
+  .hint[data-kind="info"] { color: var(--muted); font-weight: 400; }
+  .done { display: grid; gap: 10px; justify-items: start; padding: 12px 0; }
+  .done-title { font-size: 2rem; color: var(--accent); font-weight: 700; }
+  .notice { color: var(--warn); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type="range"] { accent-color: var(--accent); width: 180px; max-width: 100%; }
+
+  .sheet { display: grid; gap: 4px; }
+  /* ----- sheet music ----- */
+  .staff-box { width: 100%; overflow-x: auto; }
+  svg.staff { display: block; max-width: 100%; height: auto; color: var(--ink); }
+  svg.staff .staff-line, svg.staff .bar-line, svg.staff .ledger { stroke: var(--ink); stroke-width: 1; opacity: .75; }
+  svg.staff .clef { font: 46px "Noto Music", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif; fill: var(--ink); dominant-baseline: alphabetic; }
+  svg.staff .key-acc, svg.staff .acc { font: 15px "Noto Music", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif; fill: var(--ink); }
+  svg.staff .octave-note { font: 10px var(--font-body); fill: var(--muted); text-anchor: end; }
+  .syl { cursor: pointer; color: var(--ink); outline: none; }
+  .syl .hl { fill: transparent; }
+  .syl .head, .syl .flag, .syl .dot { fill: currentColor; }
+  .syl .head.hollow { fill: var(--surface); stroke: currentColor; stroke-width: 1.6; }
+  .syl .stem { stroke: currentColor; stroke-width: 1.4; }
+  .syl .lyric { font: 700 13px var(--font-body); fill: var(--ink); text-anchor: middle; }
+  .syl .letter { font: 700 10px var(--font-body); fill: var(--muted); text-anchor: middle; }
+  .syl .syl-verdict { font: 700 9px var(--font-body); fill: currentColor; text-anchor: middle; }
+  .syl.done { opacity: .5; }
+  .syl:focus-visible .hl { stroke: var(--accent); stroke-width: 2; }
+  /* The note to play now: bright fiery orange so it stands out. */
+  .syl.current { color: var(--fire); opacity: 1; }
+  .syl.current .hl { fill: var(--fire); fill-opacity: .14; }
+  .syl.current .lyric, .syl.current .letter { fill: var(--fire); }
+  .syl.current .head { stroke: var(--fire); stroke-width: 1.5; }
+  .syl.playing { color: var(--warn); }
+  /* Play the song: each note judged. Colour plus a word, so it reads without colour too. */
+  .syl[data-verdict] { opacity: 1; }
+  .syl[data-verdict="right"] { color: var(--good); }
+  .syl[data-verdict="flat"], .syl[data-verdict="low"] { color: var(--bad); }
+  .syl[data-verdict="sharp"], .syl[data-verdict="high"] { color: var(--sharp); }
+  .syl[data-verdict="missed"] { color: var(--muted); }
+  .syl[data-verdict="right"] .hl { fill: var(--good-soft); }
+  .syl[data-verdict="flat"] .hl, .syl[data-verdict="low"] .hl { fill: var(--bad-soft); }
+  .syl[data-verdict="sharp"] .hl, .syl[data-verdict="high"] .hl { fill: var(--sharp-soft); }
+  .syl[data-verdict="missed"] .hl { fill: var(--missed-soft); }
+  .syl.current[data-verdict] { color: var(--fire); }
+  .stage-staff { border-top: 1.5px solid var(--line); padding-top: 6px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .credit { color: var(--muted); font-size: .85rem; }
+
+  .hint[data-kind="bad"] { color: var(--bad); }
+  .hint[data-kind="sharp"] { color: var(--sharp); }
+  .score-card { display: grid; gap: 10px; text-align: center; justify-items: center; }
+  .score-big { font-family: var(--font-display); font-size: 2.6rem; line-height: 1; margin: 0; }
+  .score-sub { margin: 0; color: var(--muted); }
+  .score-counts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
+  .score-counts li { padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 700; font-size: .9rem; }
+  .score-counts .c-right { border-color: var(--good); color: var(--good); }
+  .score-counts .c-flat { border-color: var(--bad); color: var(--bad); }
+  .score-counts .c-sharp { border-color: var(--sharp); color: var(--sharp); }
+  .score-counts .c-missed { border-color: var(--muted); color: var(--muted); }
+  .perform-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .perform-bar .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ----- tuner ----- */
+  .tuner { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 12px; }
+  .tuner-note { font-size: 4rem; font-weight: 700; line-height: 1; color: var(--accent); }
+  .tuner-detail { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ----- flutes ----- */
+  .flute-list { display: grid; gap: 12px; }
+  .flute-card {
+    background: var(--surface); border: 1.5px solid var(--line); border-left: 6px solid var(--c);
+    border-radius: var(--radius); padding: 16px; display: grid; gap: 12px;
+  }
+  .card-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .field { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+  .field input, .field select, .add-flute input {
+    min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .cal-status { color: var(--muted); }
+  .cal-status[data-done="true"] { color: var(--good); font-weight: 700; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 700; }
+  .add-flute { display: flex; flex-wrap: wrap; gap: 8px; }
+  .add-flute input { flex: 1 1 200px; min-width: 0; }
+  .empty-note, .storage { color: var(--muted); }
+  .storage { font-size: .85rem; }
+
+  .calibrate { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 12px; }
+  .eyebrow { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
+  .lead { color: var(--muted); }
+  .cal-live { display: flex; align-items: center; gap: 14px; }
+  .ring {
+    --p: 0; width: 48px; height: 48px; border-radius: 50%; flex: none;
+    background: conic-gradient(var(--accent) calc(var(--p) * 360deg), var(--line) 0);
+    mask: radial-gradient(circle, transparent 55%, #000 56%);
+    -webkit-mask: radial-gradient(circle, transparent 55%, #000 56%);
+  }
+  .cal-result { color: var(--good); font-weight: 700; }
+
+  .recorder { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .rec-btn::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--bad); }
+  .rec-btn.recording::before { border-radius: 2px; animation: pulse 1.2s ease-in-out infinite; }
+  .rec-time { color: var(--bad); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rec-audio { width: min(100%, 420px); }
+
+  .empty { background: var(--surface); border: 1.5px dashed var(--line); border-radius: 20px; padding: 24px; display: grid; gap: 12px; justify-items: start; }
+
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    max-width: min(520px, calc(100% - 32px)); background: var(--ink); color: var(--bg);
+    padding: 12px 18px; border-radius: 12px; z-index: 20;
+  }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 560px) {
+    /* Phones: title and mic button share one row; all three tabs fit. */
+    h1 { font-size: 1.35rem; }
+    .brand small { display: none; }
+    .topbar { flex-wrap: nowrap; }
+    #mic-btn { padding: 6px 14px; flex-shrink: 0; }
+    .tabs { gap: 0; }
+    .tab { flex: 1 1 auto; padding: 10px 6px; font-size: .95rem; }
+    .stage, .tuner, .calibrate { padding: 14px; }
+    .stage-foot { grid-template-columns: 1fr; }
+    .next .mini { width: 120px; }
+  }
+
+  /* ----- teach, songs ----- */
+  .btn.small { min-height: 36px; padding: 4px 12px; font-size: .9rem; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); }
+  .help { font-size: .9rem; }
+  .steps { margin: 0; padding-left: 1.3em; display: grid; gap: 2px; }
+  .teach-picture svg .hole { cursor: pointer; }
+  .hole-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .hole-btn {
+    min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface);
+    cursor: pointer; font-size: .85rem; padding: 4px;
+  }
+  .hole-btn[aria-pressed="true"] { background: var(--hole-covered); color: #00131c; border-color: var(--hole-covered); }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .known-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .known-row, .song-row {
+    display: grid; grid-template-columns: 140px 1fr auto; gap: 8px 14px; align-items: center;
+    background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 10px 14px;
+  }
+  .song-row { grid-template-columns: 1fr auto; }
+  .known-name { display: grid; min-width: 0; }
+  .badge { font-size: .8rem; color: var(--muted); }
+  .badge[data-learned="true"] { color: var(--good); font-weight: 700; }
+  textarea, .song-pick select {
+    min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--ink); font: inherit; width: 100%; max-width: 100%;
+  }
+  .song-pick { max-width: 360px; }
+  details.more { border-top: 1.5px solid var(--line); padding-top: 8px; display: grid; gap: 10px; }
+  details.more summary { cursor: pointer; color: var(--muted); font-weight: 700; min-height: 32px; }
+  details.more[open] { gap: 10px; }
+  details.more .row { margin-top: 8px; }
+  #song-preview[data-kind="good"] { color: var(--good); font-weight: 400; }
+  #song-preview[data-kind="warn"] { color: var(--warn); font-weight: 400; }
+  #mic-btn[data-state="blocked"], #mic-btn[data-state="waiting"] { border-color: var(--warn); }
+  @media (max-width: 560px) {
+    .known-row { grid-template-columns: 100px 1fr; }
+    .known-row .row { grid-column: 1 / -1; }
+    .hole-btn { font-size: .75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Bamboo Flute Coach</h1>
+      <small>6-hole flute</small>
+    </div>
+    <button class="btn" id="mic-btn" data-state="starting" aria-pressed="false">Starting microphone…</button>
+  </header>
+
+  <div class="flute-pick">
+    <span class="label">Playing on</span>
+    <div class="flute-pick" id="flute-chips"></div>
+  </div>
+
+  <p class="banner" id="mic-banner" role="status" hidden></p>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" id="tab-play" aria-controls="panel-play" aria-selected="true">Play a song</button>
+    <button class="tab" role="tab" id="tab-teach" aria-controls="panel-teach" aria-selected="false">Teach my flute</button>
+    <button class="tab" role="tab" id="tab-songs" aria-controls="panel-songs" aria-selected="false">Add a song</button>
+  </nav>
+
+  <section id="panel-play" role="tabpanel" aria-labelledby="tab-play" class="wrap">
+    <div class="empty" id="play-empty" hidden>
+      <h2>Add your flutes to begin</h2>
+      <p>Each flute learns its own notes. Start with two; you can add more later.</p>
+      <button class="btn primary" id="play-setup-btn">Set up Flute 1 and Flute 2</button>
+    </div>
+
+    <div class="wrap" id="play-body">
+      <label class="field song-pick">
+        <span>Song</span>
+        <select id="song-select"></select>
+      </label>
+
+      <div class="stage" id="stage" aria-live="off"></div>
+
+      <div class="row">
+        <button class="btn primary" id="perform-btn">Play the song</button>
+        <button class="btn" id="hear-line-btn">Hear this line</button>
+        <button class="btn" id="restart-btn">Start over</button>
+        <div class="recorder" id="recorder" aria-label="Recorder"></div>
+      </div>
+
+      <details class="more">
+        <summary>More ways to practise</summary>
+        <div class="row">
+          <button class="btn" id="playalong-btn">Play along with a beat</button>
+          <label for="bpm">Speed</label>
+          <input type="range" id="bpm" min="40" max="120" step="5" value="60">
+          <output id="bpm-out" for="bpm">60 beats a minute</output>
+        </div>
+        <div class="row">
+          <label class="btn" for="record-file">Upload a recording
+            <input class="visually-hidden" type="file" id="record-file" accept="audio/*" capture="user">
+          </label>
+        </div>
+      </details>
+
+      <div class="sheet-head">
+        <h2>The song</h2>
+        <span class="credit" id="sheet-credit">Tap any word to practise from there.</span>
+      </div>
+      <p class="credit" id="best-score" hidden></p>
+      <div class="sheet" id="sheet"></div>
+    </div>
+  </section>
+
+  <section id="panel-teach" role="tabpanel" aria-labelledby="tab-teach" class="wrap" hidden>
+    <div class="empty" id="teach-empty" hidden>
+      <h2>Add your flutes to begin</h2>
+      <button class="btn primary" id="teach-setup-btn">Set up Flute 1 and Flute 2</button>
+    </div>
+    <div class="wrap" id="teach-body">
+      <div class="calibrate" id="teach-card"></div>
+      <h2 id="known-title">What this flute knows</h2>
+      <p class="lead">Notes marked "standard guess" come from a normal 6-hole flute. Teach them by ear so the app listens for your flute.</p>
+      <ul class="known-list" id="known-list"></ul>
+      <h2>Flute settings</h2>
+      <div class="flute-card" id="flute-settings"></div>
+    </div>
+    <form class="add-flute" id="add-flute-form">
+      <label class="visually-hidden" for="new-flute-name">New flute name</label>
+      <input id="new-flute-name" placeholder="New flute name, e.g. Flute 3" maxlength="40">
+      <button class="btn" type="submit">Add a flute</button>
+    </form>
+    <p class="storage" id="storage-note"></p>
+  </section>
+
+  <section id="panel-songs" role="tabpanel" aria-labelledby="tab-songs" class="wrap" hidden>
+    <form class="calibrate" id="song-form">
+      <h2>Add a song</h2>
+      <label class="field"><span>Song name</span>
+        <input id="song-title" maxlength="60" placeholder="e.g. Ode to Joy">
+      </label>
+      <label class="field"><span>Notes</span>
+        <textarea id="song-notes" rows="5" placeholder="E E F G G F E D C C D E E- D D-"></textarea>
+      </label>
+      <p class="muted help">Type the notes with spaces between them. Letters (C D E F G A B, add # for sharp), do re mi, or numbers 1 to 7 all work. Add a dash after a note to hold it one more beat (E-). Start a new line for each line of the song.</p>
+      <label class="field"><span>Words (optional)</span>
+        <textarea id="song-lyrics" rows="3" placeholder="Jin-gle bells, jin-gle bells"></textarea>
+      </label>
+      <p class="hint" id="song-preview" aria-live="polite"></p>
+      <div class="row"><button class="btn primary" id="song-save" type="submit" disabled>Save song</button></div>
+    </form>
+    <h2>Your songs</h2>
+    <ul class="known-list" id="song-list"></ul>
+  </section>
+</div>
+
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script type="module">
+// ---- src/music.js ----
+// Pitch maths shared by every module. All pure.
+
+const A4_HZ = 440;
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SOLFEGE = { 0: 'Do', 2: 'Re', 4: 'Mi', 5: 'Fa', 7: 'So', 9: 'La', 11: 'Ti' };
+
+function hzToMidi(hz) {
+  return 69 + 12 * Math.log2(hz / A4_HZ);
+}
+
+function midiToHz(midi) {
+  return A4_HZ * 2 ** ((midi - 69) / 12);
+}
+
+/** Cents from refHz up to hz (negative when hz is lower). */
+function centsBetween(hz, refHz) {
+  return 1200 * Math.log2(hz / refHz);
+}
+
+/**
+ * Cents from refHz to the nearest octave of hz, between -600 and 600. A
+ * beginner who plays the right note an octave off (or a pitch tracker that
+ * jumps an octave) still lands on the note.
+ */
+function pitchClassCents(hz, refHz) {
+  const cents = centsBetween(hz, refHz);
+  return cents - 1200 * Math.round(cents / 1200);
+}
+
+function midiName(midi) {
+  const m = Math.round(midi);
+  return NOTE_NAMES[mod12(m)] + (Math.floor(m / 12) - 1);
+}
+
+/** "G4" -> 67. Returns null for anything it cannot read. */
+function parseNoteName(name) {
+  const match = /^([A-G])(#?)(-?\d)$/.exec(String(name).trim());
+  if (!match) return null;
+  const pc = NOTE_NAMES.indexOf(match[1] + match[2]);
+  return pc + (Number(match[3]) + 1) * 12;
+}
+
+/** Do-re-mi name for semitones above the home note, or null for a chromatic step. */
+function solfege(step) {
+  return SOLFEGE[mod12(step)] ?? null;
+}
+
+function mod12(n) {
+  return ((n % 12) + 12) % 12;
+}
+
+// ---- src/flutes.js ----
+// Flute profiles: which holes make which note. Pure; returns new objects.
+//
+// holes lists holes 1-6 from the mouth end; 1 = covered, 0 = open.
+// step is semitones above the flute's home note (all holes covered).
+
+
+const HOLE_COUNT = 6;
+const DEFAULT_HOME_MIDI = 67; // G4, a common bansuri pitch; calibration replaces it
+
+const STANDARD_FINGERINGS = Object.freeze([
+  { id: 'f1', step: 0, holes: [1, 1, 1, 1, 1, 1], overblow: false },
+  { id: 'f2', step: 2, holes: [1, 1, 1, 1, 1, 0], overblow: false },
+  { id: 'f3', step: 4, holes: [1, 1, 1, 1, 0, 0], overblow: false },
+  { id: 'f4', step: 5, holes: [1, 1, 1, 0, 0, 0], overblow: false },
+  { id: 'f5', step: 7, holes: [1, 1, 0, 0, 0, 0], overblow: false },
+  { id: 'f6', step: 9, holes: [1, 0, 0, 0, 0, 0], overblow: false },
+  { id: 'f7', step: 11, holes: [0, 0, 0, 0, 0, 0], overblow: false },
+  { id: 'f8', step: 12, holes: [0, 1, 1, 1, 1, 1], overblow: true },
+]);
+
+const FLUTE_COLORS = ['jade', 'clay', 'indigo', 'plum'];
+
+/**
+ * @param steps optional { fingeringId: step } for flutes that differ from the
+ *   template, e.g. { f7: 10 } when all-open is a whole tone below the octave.
+ */
+function createFlute({ id = newFluteId(), name, homeMidi = DEFAULT_HOME_MIDI, color = FLUTE_COLORS[0], steps = {} }) {
+  return {
+    id,
+    name: cleanName(name),
+    color,
+    homeMidi,
+    fingerings: STANDARD_FINGERINGS.map((f) => {
+      const step = steps[f.id] ?? f.step;
+      return { ...f, step, guessStep: step, holes: [...f.holes], hz: null };
+    }),
+    updatedAt: Date.now(),
+  };
+}
+
+function newFluteId() {
+  return 'flute-' + Math.random().toString(36).slice(2, 10);
+}
+
+/** A blank name keeps the old one. */
+function renameFlute(flute, name) {
+  return { ...flute, name: String(name ?? '').trim() ? cleanName(name) : flute.name, updatedAt: Date.now() };
+}
+
+/** Change the home note; template pitches follow, calibrated pitches are kept. */
+function setHomeNote(flute, homeMidi) {
+  return { ...flute, homeMidi, updatedAt: Date.now() };
+}
+
+/** The pitch we expect from a fingering: measured if calibrated, else from the template. */
+function fingeringHz(flute, fingering) {
+  return fingering.hz ?? midiToHz(flute.homeMidi + fingering.step);
+}
+
+function homeFingering(flute) {
+  return flute.fingerings[0];
+}
+
+/**
+ * Store a measured pitch for one fingering. Recording the home fingering
+ * also sets the flute's key. Steps of calibrated fingerings are re-derived
+ * from the measured pitches, so flutes that differ from the template
+ * (for example a dizi whose home note is "so") still map correctly.
+ */
+function recordCalibration(flute, fingeringId, hz) {
+  if (!(hz > 0)) throw new RangeError('hz must be a positive number');
+  const fingerings = flute.fingerings.map((f) => (f.id === fingeringId ? { ...f, hz } : f));
+  return rederive({ ...flute, fingerings });
+}
+
+/**
+ * "These holes make this note": store a heard pitch for a hole pattern.
+ * Updates the matching fingering, or adds a new one the flute did not know.
+ */
+function teachFingering(flute, holes, hz, { overblow = false } = {}) {
+  if (!(hz > 0)) throw new RangeError('hz must be a positive number');
+  if (!Array.isArray(holes) || holes.length !== HOLE_COUNT) throw new RangeError('holes must list 6 holes');
+  const clean = holes.map((h) => (h ? 1 : 0));
+  const existing = findFingering(flute, clean, overblow);
+  const fingerings = existing
+    ? flute.fingerings.map((f) => (f === existing ? { ...f, hz } : f))
+    : [...flute.fingerings, { id: newFingeringId(flute), step: 0, holes: clean, overblow, hz }];
+  return rederive({ ...flute, fingerings }, existing ? null : fingerings.at(-1).id);
+}
+
+/**
+ * Forget a taught pitch. Template fingerings fall back to their original
+ * guess (so a note taught by mistake is fully undone); added ones are removed.
+ */
+function forgetFingering(flute, fingeringId) {
+  const standard = STANDARD_FINGERINGS.find((f) => f.id === fingeringId);
+  const fingerings = standard
+    ? flute.fingerings.map((f) => (f.id === fingeringId ? { ...f, hz: null, step: f.guessStep ?? standard.step } : f))
+    : flute.fingerings.filter((f) => f.id !== fingeringId);
+  return rederive({ ...flute, fingerings });
+}
+
+function findFingering(flute, holes, overblow = false) {
+  const key = holes.join('');
+  return flute.fingerings.find((f) => f.holes.join('') === key && f.overblow === overblow) ?? null;
+}
+
+// Re-derive the key and every taught fingering's step from measured pitches.
+// Until the all-covered note is taught, the key is a guess: its octave is
+// corrected from the taught notes, and each step is kept in the octave the
+// template expects (new fingerings: within the first octave).
+function rederive(flute, newId = null) {
+  const home = flute.fingerings.find((f) => f.holes.every(Boolean) && !f.overblow);
+  let homeMidi = flute.homeMidi;
+  if (home?.hz) {
+    homeMidi = Math.round(hzToMidi(home.hz));
+  } else {
+    const anchor = flute.fingerings.find((f) => f.hz && f.id !== newId && STANDARD_STEP[f.id] != null);
+    if (anchor) homeMidi += 12 * Math.round((hzToMidi(anchor.hz) - STANDARD_STEP[anchor.id] - homeMidi) / 12);
+  }
+  const homeHz = home?.hz ?? midiToHz(homeMidi);
+  const fingerings = flute.fingerings.map((f) => {
+    if (!f.hz) return f;
+    const raw = Math.round(centsBetween(f.hz, homeHz) / 100);
+    if (home?.hz) return { ...f, step: raw };
+    const expected = f.id === newId ? 6 : f.guessStep ?? f.step;
+    return { ...f, step: raw - 12 * Math.round((raw - expected) / 12) };
+  });
+  return { ...flute, homeMidi, fingerings, updatedAt: Date.now() };
+}
+
+const STANDARD_STEP = Object.fromEntries(STANDARD_FINGERINGS.map((f) => [f.id, f.step]));
+
+function newFingeringId(flute) {
+  let n = flute.fingerings.length + 1;
+  while (flute.fingerings.some((f) => f.id === `f${n}`)) n++;
+  return `f${n}`;
+}
+
+function clearCalibration(flute) {
+  return createFlute({ id: flute.id, name: flute.name, homeMidi: flute.homeMidi, color: flute.color });
+}
+
+function calibratedCount(flute) {
+  return flute.fingerings.filter((f) => f.hz).length;
+}
+
+/** Letter name of the note a fingering plays, e.g. "C#5". */
+function fingeringNoteName(flute, fingering) {
+  return midiName(Math.round(hzToMidi(fingeringHz(flute, fingering))));
+}
+
+/** Fingerings from lowest to highest pitch. */
+function fingeringsByPitch(flute) {
+  return [...flute.fingerings].sort((a, b) => fingeringHz(flute, a) - fingeringHz(flute, b));
+}
+
+/** Closest fingering to a heard pitch, with how far off it is in cents. */
+function nearestFingering(flute, hz) {
+  let best = null;
+  for (const fingering of flute.fingerings) {
+    const cents = centsBetween(hz, fingeringHz(flute, fingering));
+    if (!best || Math.abs(cents) < Math.abs(best.cents)) best = { fingering, cents };
+  }
+  return best;
+}
+
+/** Accepts stored data defensively; returns null if it is not a usable flute. */
+function normalizeFlute(data) {
+  if (!data || typeof data.id !== 'string' || !Array.isArray(data.fingerings)) return null;
+  const fingerings = data.fingerings
+    .filter((f) => Array.isArray(f.holes) && f.holes.length === HOLE_COUNT && Number.isFinite(f.step))
+    .map((f) => ({
+      id: String(f.id),
+      step: f.step,
+      ...guessStepOf(f),
+      holes: f.holes.map((h) => (h ? 1 : 0)),
+      overblow: Boolean(f.overblow),
+      hz: f.hz > 0 ? f.hz : null,
+    }));
+  if (fingerings.length === 0) return null;
+  return {
+    id: data.id,
+    name: cleanName(data.name),
+    color: FLUTE_COLORS.includes(data.color) ? data.color : FLUTE_COLORS[0],
+    homeMidi: Number.isFinite(data.homeMidi) ? data.homeMidi : DEFAULT_HOME_MIDI,
+    fingerings,
+    updatedAt: Number(data.updatedAt) || 0,
+  };
+}
+
+// Template fingerings remember their untaught step. Older saves lack it: an
+// untaught fingering still has it as its step, a taught one gets the template's.
+function guessStepOf(f) {
+  if (Number.isFinite(f.guessStep)) return { guessStep: f.guessStep };
+  const standard = STANDARD_FINGERINGS.find((s) => s.id === f.id);
+  if (!standard) return {};
+  return { guessStep: f.hz > 0 ? standard.step : f.step };
+}
+
+function cleanName(name) {
+  const trimmed = String(name ?? '').trim().slice(0, 40);
+  return trimmed || 'My flute';
+}
+
+// ---- src/songs/jingle-bells.js ----
+// "Jingle Bells" chorus, James Lord Pierpont, 1857. Public domain.
+// step = semitones above the song's home note (do = 0, re = 2, mi = 4, fa = 5, so = 7).
+// beats in 4/4 time.
+
+const LINE_JINGLE = [
+  [4, 1, 'Jin'], [4, 1, 'gle'], [4, 2, 'bells,'],
+  [4, 1, 'jin'], [4, 1, 'gle'], [4, 2, 'bells,'],
+  [4, 1, 'jin'], [7, 1, 'gle'], [0, 1.5, 'all'], [2, 0.5, 'the'],
+  [4, 4, 'way!'],
+];
+
+const LINE_SLEIGH_HEY = [
+  [5, 1, 'Oh'], [5, 1, 'what'], [5, 1.5, 'fun'], [5, 0.5, 'it'],
+  [5, 1, 'is'], [4, 1, 'to'], [4, 1, 'ride'], [4, 0.5, 'in'], [4, 0.5, 'a'],
+  [4, 1, 'one'], [2, 1, 'horse'], [2, 1, 'o'], [4, 1, 'pen'],
+  [2, 2, 'sleigh,'], [7, 2, 'hey!'],
+];
+
+const LINE_SLEIGH_END = [
+  [5, 1, 'Oh'], [5, 1, 'what'], [5, 1.5, 'fun'], [5, 0.5, 'it'],
+  [5, 1, 'is'], [4, 1, 'to'], [4, 1, 'ride'], [4, 0.5, 'in'], [4, 0.5, 'a'],
+  [7, 1, 'one'], [7, 1, 'horse'], [5, 1, 'o'], [2, 1, 'pen'],
+  [0, 4, 'sleigh!'],
+];
+
+const JINGLE_BELLS = Object.freeze({
+  id: 'jingle-bells',
+  title: 'Jingle Bells',
+  credit: 'James Lord Pierpont, 1857 (public domain)',
+  beatsPerBar: 4,
+  notes: [LINE_JINGLE, LINE_SLEIGH_HEY, LINE_JINGLE, LINE_SLEIGH_END].flatMap((line, lineIndex) =>
+    line.map(([step, beats, lyric]) => ({ step, beats, lyric, line: lineIndex })),
+  ),
+});
+
+/** Warm-up: the five notes Jingle Bells uses, up and back down. */
+const WARM_UP = Object.freeze({
+  id: 'warm-up',
+  title: 'Warm-up: Do to So',
+  credit: '',
+  beatsPerBar: 4,
+  notes: [0, 2, 4, 5, 7, 5, 4, 2, 0].map((step) => ({ step, beats: 2, lyric: '', line: 0 })),
+});
+
+const PIECES = [WARM_UP, JINGLE_BELLS];
+
+// ---- src/songs/parse.js ----
+// Turns a song typed by a teacher into lesson notes. Pure.
+//
+// Accepted note spellings, mixed freely, separated by spaces:
+//   letters      C D E F G A B, with # or b, optional octave digit (C5)
+//   do-re-mi     do re mi fa so (sol) la ti (si)
+//   numbers      1 2 3 4 5 6 7 (1 = do)
+// Do-re-mi and numbers take ' for the octave above and , for the octave below.
+// Each note is one beat; every "-" after it adds a beat, "/" makes it half a beat.
+// A "-" on its own also holds the note before it. "|" (bar lines) is ignored. Each new line of text starts a new line of the song.
+//
+// Notes without an octave are "free": the lesson picks whichever octave the
+// flute plays without overblowing, so beginners never need to know octaves.
+
+
+const LETTER_STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SOLFEGE_STEPS = { do: 0, re: 2, mi: 4, fa: 5, so: 7, sol: 7, la: 9, ti: 11, si: 11 };
+const NUMBER_STEPS = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
+
+const TOKEN = /^(?:([A-Ga-g])([#b]?)(\d)?|(do|re|mi|fa|sol|so|la|ti|si|[1-7])([',]*))((?:-|\/)*)$/i;
+
+const MAX_NOTES = 400;
+
+/**
+ * @returns {{ ok: true, notes: Note[], tonicName: string } | { ok: false, errors: string[] }}
+ *   Note = { step, free, beats, lyric, line }
+ */
+function parseSong(notesText, lyricsText = '') {
+  const errors = [];
+  const parsed = [];
+  String(notesText ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .forEach((lineText, line) => {
+      for (const token of lineText.split(/[\s|]+/).filter(Boolean)) {
+        if (/^-+$/.test(token) && parsed.length) {
+          parsed.at(-1).beats += token.length;
+          continue;
+        }
+        const note = parseToken(token);
+        if (note) parsed.push({ ...note, line });
+        else errors.push(`"${token}" is not a note I know.`);
+      }
+    });
+
+  if (errors.length) return { ok: false, errors: errors.slice(0, 5) };
+  if (parsed.length === 0) return { ok: false, errors: ['Type at least one note.'] };
+  if (parsed.length > MAX_NOTES) return { ok: false, errors: [`That is more than ${MAX_NOTES} notes. Split the song into parts.`] };
+
+  // Letter notes are absolute; make them relative to the last note, which is
+  // almost always the song's home note (do).
+  const letterTonic = [...parsed].reverse().find((n) => n.kind === 'letter');
+  const notes = parsed.map((n) => {
+    if (n.kind !== 'letter') return { step: n.step, free: n.free, beats: n.beats, line: n.line };
+    if (n.octave == null) return { step: mod12(n.pc - letterTonic.pc), free: true, beats: n.beats, line: n.line };
+    const tonicMidi = (letterTonic.octave ?? n.octave) * 12 + letterTonic.pc;
+    return { step: n.octave * 12 + n.pc - tonicMidi, free: false, beats: n.beats, line: n.line };
+  });
+
+  const syllables = String(lyricsText ?? '').split(/[\s-]+/).filter(Boolean);
+  return {
+    ok: true,
+    notes: notes.map((n, i) => ({ ...n, lyric: syllables[i] ?? '' })),
+  };
+}
+
+function parseToken(token) {
+  const m = TOKEN.exec(token);
+  if (!m) return null;
+  const [, letter, accidental, octave, syllable, marks, length] = m;
+  const beats = noteLength(length);
+  if (letter) {
+    const pc = mod12(LETTER_STEPS[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0));
+    return { kind: 'letter', pc, octave: octave == null ? null : Number(octave), beats };
+  }
+  const key = syllable.toLowerCase();
+  const base = SOLFEGE_STEPS[key] ?? NUMBER_STEPS[key];
+  const shift = 12 * ([...marks].filter((c) => c === "'").length - [...marks].filter((c) => c === ',').length);
+  return { kind: 'degree', step: base + shift, free: marks.length === 0, beats };
+}
+
+function noteLength(marks) {
+  let beats = 1;
+  for (const c of marks) beats = c === '-' ? beats + 1 : beats / 2;
+  return beats;
+}
+
+/** Stored song record -> lesson piece, or null when it no longer parses. */
+function songFromRecord(record) {
+  if (!record || typeof record.id !== 'string') return null;
+  const result = parseSong(record.notesText, record.lyricsText);
+  if (!result.ok) return null;
+  return { id: record.id, title: cleanTitle(record.title), credit: 'Added by you', beatsPerBar: 4, notes: result.notes };
+}
+
+function normalizeSongRecord(data) {
+  if (!data || typeof data.id !== 'string') return null;
+  return {
+    id: data.id,
+    title: cleanTitle(data.title),
+    notesText: String(data.notesText ?? '').slice(0, 5000),
+    lyricsText: String(data.lyricsText ?? '').slice(0, 5000),
+    updatedAt: Number(data.updatedAt) || 0,
+  };
+}
+
+function newSongId() {
+  return 'song-' + Math.random().toString(36).slice(2, 10);
+}
+
+function cleanTitle(title) {
+  return String(title ?? '').trim().slice(0, 60) || 'My song';
+}
+
+// ---- src/starter-flutes.js ----
+// Gama's two flutes, from tuner readings on 2026-10-26. The octave was not
+// read, so calibrating the all-covered fingering corrects it.
+//   Flute 1: all covered B, all open A#  -> standard major pattern in B.
+//   Flute 2: all covered F#, all open E  -> all-open is a whole tone (10 steps) up.
+// Lessons use Flute 1 (Gama, 2026-11-06).
+
+
+const STARTER_FLUTES = [
+  { name: 'Flute 1', homeMidi: parseNoteName('B4'), color: 'jade', isDefault: true },
+  { name: 'Flute 2', homeMidi: parseNoteName('F#4'), color: 'clay', steps: { f7: 10 } },
+];
+
+// ---- src/fit.js ----
+// Fit a song onto a flute: pick a shift so every note has a fingering,
+// preferring no overblown notes and the smallest shift. Pure.
+//
+// A note with free: true may be played in any octave (typed songs without
+// octave marks); the fit then picks the octave the flute plays most easily,
+// staying close to the previous note.
+
+
+const MAX_SHIFT = 12;
+const OVERBLOW_COST = 10;
+// How far off a note may be and still count. Notes the flute was taught by
+// ear are exact; template guesses on a homemade flute can be well off. Never
+// more than 60% of the way to the nearest other note in the song.
+const LEARNED_TOLERANCE = 45;
+const GUESS_TOLERANCE = 65;
+const NEIGHBOUR_SHARE = 0.6;
+
+function fitSong(song, flute) {
+  let best = null;
+  for (let shift = -MAX_SHIFT; shift <= MAX_SHIFT; shift++) {
+    const picks = pickFingerings(song.notes, flute.fingerings, shift);
+    if (!picks) continue;
+    const overblown = picks.filter((f) => f.overblow).length;
+    const cost = overblown * OVERBLOW_COST + Math.abs(shift) + (shift < 0 ? 0.5 : 0);
+    if (!best || cost < best.cost) best = { shift, cost, picks };
+  }
+
+  if (!best) return { ok: false, missingSteps: closestMiss(song.notes, flute.fingerings) };
+  const notes = song.notes.map((note, index) => {
+    const fingering = best.picks[index];
+    return { ...note, index, fingering, targetHz: fingeringHz(flute, fingering) };
+  });
+  const pitches = [...new Set(notes.map((n) => n.targetHz))];
+  return {
+    ok: true,
+    shift: best.shift,
+    notes: notes.map((note) => ({ ...note, toleranceCents: toleranceFor(note, pitches) })),
+  };
+}
+
+function toleranceFor(note, pitches) {
+  const own = note.fingering.hz ? LEARNED_TOLERANCE : GUESS_TOLERANCE;
+  const gaps = pitches
+    .map((hz) => Math.abs(pitchClassCents(hz, note.targetHz)))
+    .filter((cents) => cents > 1);
+  return Math.round(Math.min(own, ...gaps.map((cents) => cents * NEIGHBOUR_SHARE)));
+}
+
+function pickFingerings(notes, fingerings, shift) {
+  const picks = [];
+  let previous = null;
+  for (const note of notes) {
+    const options = candidates(note, fingerings, shift);
+    if (options.length === 0) return null;
+    const pick = options.reduce((a, b) => (better(b, a, previous) ? b : a));
+    picks.push(pick);
+    previous = pick;
+  }
+  return picks;
+}
+
+// The song steps left over in the key where the fewest are missing: the notes
+// to teach the flute next.
+function closestMiss(notes, fingerings) {
+  let fewest = null;
+  for (let shift = 0; Math.abs(shift) <= MAX_SHIFT; shift = shift > 0 ? -shift : 1 - shift) {
+    const missing = [...new Set(notes.filter((n) => candidates(n, fingerings, shift).length === 0).map((n) => n.step))];
+    if (!fewest || missing.length < fewest.length) fewest = missing;
+  }
+  return fewest;
+}
+
+function candidates(note, fingerings, shift) {
+  const target = note.step + shift;
+  return fingerings.filter((f) => (note.free ? mod12(f.step - target) === 0 : f.step === target));
+}
+
+// Prefer a normally blown fingering, then one learned by ear over a template
+// guess, then the one closest to the previous note.
+function better(a, b, previous) {
+  if (a.overblow !== b.overblow) return !a.overblow;
+  if (Boolean(a.hz) !== Boolean(b.hz)) return Boolean(a.hz);
+  if (!previous) return a.step < b.step;
+  return Math.abs(a.step - previous.step) < Math.abs(b.step - previous.step);
+}
+
+// ---- src/lesson.js ----
+// Lesson engine: given fitted notes and a stream of pitch events, decide when
+// the student has played the current note. Pure: feed() returns a new state.
+//
+// A note counts once it is held within its toleranceCents (set per note by the
+// fit, else the lesson default) for holdMs, in any octave. When the next
+// note has the same pitch, the student must stop or re-tongue between them
+// (silence, or loudness dropping to under half its peak) so one long note is
+// not counted twice.
+
+
+const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5 };
+
+function createLesson(notes, options = {}) {
+  return {
+    notes,
+    options: { ...LESSON_DEFAULTS, ...options },
+    index: 0,
+    heldSince: null,
+    wrongSince: null,
+    wrongCounted: false,
+    needRelease: false,
+    peakLevel: 0,
+    mistakes: 0,
+    lastHeardHz: null,
+    lastCents: null,
+    done: notes.length === 0,
+  };
+}
+
+function currentNote(state) {
+  return state.notes[state.index] ?? null;
+}
+
+function toleranceOf(state, note = currentNote(state)) {
+  return note?.toleranceCents ?? state.options.toleranceCents;
+}
+
+function jumpTo(state, index) {
+  const clamped = Math.max(0, Math.min(index, state.notes.length));
+  return { ...resetAttempt(state), index: clamped, needRelease: false, done: clamped >= state.notes.length };
+}
+
+/** @param event { time (ms), hz (number|null), level (0-1) } */
+function feed(state, event) {
+  if (state.done) return state;
+  const target = currentNote(state);
+  const { holdMs, releaseRatio } = state.options;
+  const toleranceCents = toleranceOf(state, target);
+
+  if (event.hz == null) {
+    return { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
+  }
+
+  const cents = pitchClassCents(event.hz, target.targetHz);
+  const inTune = Math.abs(cents) <= toleranceCents;
+  const heard = { lastHeardHz: event.hz, lastCents: cents };
+
+  if (state.needRelease) {
+    const released = !inTune || event.level < state.peakLevel * releaseRatio;
+    if (!released) return { ...state, ...heard, peakLevel: Math.max(state.peakLevel, event.level) };
+    if (inTune) return { ...state, ...heard, needRelease: false, heldSince: null, peakLevel: event.level };
+  }
+
+  if (inTune) {
+    const heldSince = state.heldSince ?? event.time;
+    const peakLevel = Math.max(state.peakLevel, event.level);
+    if (event.time - heldSince < holdMs) {
+      return { ...state, ...heard, heldSince, peakLevel, wrongSince: null, wrongCounted: false, needRelease: false };
+    }
+    return advance({ ...state, ...heard, peakLevel });
+  }
+
+  // Still sounding the note just played: that is the tail of a right note, not a mistake.
+  const previous = state.notes[state.index - 1];
+  if (previous && Math.abs(pitchClassCents(event.hz, previous.targetHz)) <= toleranceOf(state, previous)) {
+    return { ...state, ...heard, heldSince: null, wrongSince: null, needRelease: false };
+  }
+
+  const wrongSince = state.wrongSince ?? event.time;
+  const countIt = !state.wrongCounted && event.time - wrongSince >= holdMs;
+  return {
+    ...state,
+    ...heard,
+    heldSince: null,
+    needRelease: false,
+    wrongSince,
+    wrongCounted: state.wrongCounted || countIt,
+    mistakes: state.mistakes + (countIt ? 1 : 0),
+  };
+}
+
+/** Run a whole pitch track through the lesson from its current note. */
+function feedAll(state, events) {
+  return events.reduce(feed, state);
+}
+
+/**
+ * Check a recording played at tempo: short notes (half a beat) are shorter
+ * than the live hold time, so judge them with a shorter one.
+ */
+const RECORDING_HOLD_MS = 100;
+function feedRecording(state, events) {
+  const checked = feedAll({ ...state, options: { ...state.options, holdMs: RECORDING_HOLD_MS } }, events);
+  return { ...checked, options: state.options };
+}
+
+function advance(state) {
+  const played = currentNote(state);
+  const index = state.index + 1;
+  const next = state.notes[index];
+  const sameAgain = next && Math.abs(pitchClassCents(next.targetHz, played.targetHz)) < toleranceOf(state, next);
+  return {
+    ...resetAttempt(state),
+    index,
+    needRelease: Boolean(sameAgain),
+    peakLevel: sameAgain ? state.peakLevel : 0,
+    lastHeardHz: state.lastHeardHz,
+    lastCents: state.lastCents,
+    done: index >= state.notes.length,
+  };
+}
+
+function resetAttempt(state) {
+  return { ...state, heldSince: null, wrongSince: null, wrongCounted: false, peakLevel: 0 };
+}
+
+// ---- src/segment.js ----
+// Cuts a stream of pitch events into the notes a student actually played.
+// Pure: segmentFeed() returns a new state plus any notes that just ended.
+//
+// A played note is a steady pitch held at least MIN_NOTE_MS. It ends when the
+// sound stops, when loudness falls under half its peak (re-tonguing between
+// repeated notes), or when the pitch moves more than CHANGE_CENTS for
+// CHANGE_MS (a slur to the next note). Its pitch is the median of its middle
+// half, so the wobbly attack and release don't count.
+
+
+const SEGMENT_DEFAULTS = {
+  minNoteMs: 120,
+  changeCents: 50,
+  changeMs: 80,
+  dipRatio: 0.5, // loudness under this share of the note's peak ends it
+  riseRatio: 0.75, // after a dip, a new note starts once loudness is back over this share
+  settleMs: 60, // ignore loudness dips in a note's attack
+};
+
+function createSegmenter(options = {}) {
+  return { options: { ...SEGMENT_DEFAULTS, ...options }, current: null, waitRise: null };
+}
+
+/**
+ * @param event { time (ms), hz (number|null), level (0-1) }
+ * @returns { state, notes } where notes are played notes { start, end, hz } that just ended
+ */
+function segmentFeed(state, event) {
+  const o = state.options;
+  const notes = [];
+  let current = state.current;
+  let waitRise = state.waitRise;
+
+  if (event.hz == null) {
+    if (current) pushNote(notes, current, event.time, o);
+    return { state: { ...state, current: null, waitRise: null }, notes };
+  }
+
+  // After a re-tongue dip, wait until the sound comes back up before starting again.
+  if (waitRise != null) {
+    if (event.level < waitRise * o.riseRatio) return { state, notes };
+    waitRise = null;
+  }
+
+  if (!current) {
+    return { state: { ...state, current: startNote(event), waitRise }, notes };
+  }
+
+  // Loudness dip: the student re-tongued.
+  const settled = event.time - current.start >= o.settleMs;
+  if (settled && event.level < current.peak * o.dipRatio) {
+    pushNote(notes, current, event.time, o);
+    return { state: { ...state, current: null, waitRise: current.peak }, notes };
+  }
+
+  // Pitch moved away and stayed away: the next note began where it first moved.
+  const reference = medianHz(current.frames.map((f) => f.hz));
+  const away = Math.abs(pitchClassCents(event.hz, reference)) > o.changeCents;
+  if (away) {
+    const moved = [...current.moved, { time: event.time, hz: event.hz, level: event.level }];
+    if (event.time - moved[0].time >= o.changeMs) {
+      pushNote(notes, current, moved[0].time, o);
+      const next = { start: moved[0].time, frames: moved, moved: [], peak: Math.max(...moved.map((f) => f.level)) };
+      return { state: { ...state, current: next, waitRise }, notes };
+    }
+    return { state: { ...state, current: { ...current, moved }, waitRise }, notes };
+  }
+
+  // Back on the note: any brief wander was part of it.
+  const frames = [...current.frames, ...current.moved, { time: event.time, hz: event.hz, level: event.level }];
+  return {
+    state: { ...state, current: { ...current, frames, moved: [], peak: Math.max(current.peak, event.level) }, waitRise },
+    notes,
+  };
+}
+
+/** End the note being played now, if any (the student pressed Finish, or a recording ended). */
+function segmentFlush(state, time) {
+  const notes = [];
+  if (state.current) pushNote(notes, state.current, time, state.options);
+  return { state: { ...state, current: null, waitRise: null }, notes };
+}
+
+/** Every played note in a whole pitch track. */
+function segmentAll(events, options) {
+  let state = createSegmenter(options);
+  const notes = [];
+  for (const event of events) {
+    const out = segmentFeed(state, event);
+    state = out.state;
+    notes.push(...out.notes);
+  }
+  const last = events.at(-1);
+  if (last) notes.push(...segmentFlush(state, last.time).notes);
+  return notes;
+}
+
+function startNote(event) {
+  return { start: event.time, frames: [{ time: event.time, hz: event.hz, level: event.level }], moved: [], peak: event.level };
+}
+
+function pushNote(notes, note, end, o) {
+  if (end - note.start < o.minNoteMs || note.frames.length === 0) return;
+  const hzs = note.frames.map((f) => f.hz);
+  const quarter = Math.floor(hzs.length / 4);
+  const middle = hzs.length >= 4 ? hzs.slice(quarter, hzs.length - quarter) : hzs;
+  notes.push({ start: note.start, end, hz: medianHz(middle) });
+}
+
+function medianHz(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[sorted.length >> 1];
+}
+
+// ---- src/judge.js ----
+// Judges one played note against the note the song expects. Pure.
+//
+//   right  within the note's tolerance, in any octave        green
+//   flat   the expected note but low, up to OFF_LIMIT cents   red
+//   sharp  the expected note but high                         turquoise
+//   low    a different note below                             red
+//   high   a different note above                             turquoise
+//   missed nothing was played for it (set by performance.js)  grey
+
+
+const OFF_LIMIT = 150; // further than this from the expected note is a different note
+const DEFAULT_TOLERANCE = 40;
+
+const VERDICT_COLOUR = { right: 'green', flat: 'red', low: 'red', sharp: 'turquoise', high: 'turquoise', missed: 'grey' };
+
+/**
+ * @param hz the played note's pitch
+ * @param expected a fitted note { targetHz, toleranceCents? }
+ * @param otherHz pitches of the other notes the flute can play; a played note
+ *   closer to one of them than to the expected note is a different note, not an out-of-tune one
+ * @returns { kind, cents, heard } heard = letter name of what was played, e.g. "G#"
+ */
+function judgeNote(hz, expected, otherHz = []) {
+  const cents = pitchClassCents(hz, expected.targetHz);
+  const tolerance = expected.toleranceCents ?? DEFAULT_TOLERANCE;
+  const heard = letterName(hz);
+  if (Math.abs(cents) <= tolerance) return { kind: 'right', cents, heard };
+  const nearOther = otherHz.some((other) => {
+    const fromOther = Math.abs(pitchClassCents(hz, other));
+    return Math.abs(pitchClassCents(other, expected.targetHz)) > 1 && fromOther < Math.abs(cents);
+  });
+  if (Math.abs(cents) <= OFF_LIMIT && !nearOther) return { kind: cents < 0 ? 'flat' : 'sharp', cents, heard };
+  return { kind: cents < 0 ? 'low' : 'high', cents, heard };
+}
+
+/** "A#" for a pitch, without the octave. */
+function letterName(hz) {
+  return midiName(Math.round(hzToMidi(hz))).replace(/-?\d+$/, '');
+}
+
+// ---- src/performance.js ----
+// A run-through of a whole song: each played note is judged against the note
+// expected next, the student carries on through mistakes, and a score comes
+// out at the end. Pure: every function returns a new state.
+//
+// Staying in step: a played note that is wrong for the expected note but
+// right for the one after means the student skipped a note, so the skipped one
+// is marked missed. A repeat of the note just played (a fourth "bells") is
+// ignored once instead of being held against the next note.
+
+
+/**
+ * @param notes fitted notes { targetHz, toleranceCents, index, lyric, ... }
+ * @param otherHz pitches of every note the flute can play (see judgeNote)
+ */
+function createPerformance(notes, otherHz = []) {
+  return { notes, otherHz, index: 0, verdicts: notes.map(() => null), ignoredAt: -1, done: notes.length === 0 };
+}
+
+/** @param played { start, end, hz } from segment.js */
+function performanceFeed(state, played) {
+  if (state.done) return state;
+  const { notes, otherHz, index } = state;
+  const expected = notes[index];
+  const verdict = judgeNote(played.hz, expected, otherHz);
+  if (verdict.kind === 'right') return settle(state, index, verdict, 1);
+
+  const previous = notes[index - 1];
+  if (previous && state.ignoredAt !== index && !samePitch(previous, expected)
+      && judgeNote(played.hz, previous, otherHz).kind === 'right') {
+    return { ...state, ignoredAt: index };
+  }
+
+  const next = notes[index + 1];
+  if (next && !samePitch(next, expected) && judgeNote(played.hz, next, otherHz).kind === 'right') {
+    const verdicts = [...state.verdicts];
+    verdicts[index] = { kind: 'missed', cents: null, heard: null };
+    return settle({ ...state, verdicts }, index + 1, judgeNote(played.hz, next, otherHz), 2);
+  }
+
+  return settle(state, index, verdict, 1);
+}
+
+/** The student pressed Finish: every note not yet judged is missed. */
+function finishPerformance(state) {
+  const verdicts = state.verdicts.map((v) => v ?? { kind: 'missed', cents: null, heard: null });
+  return { ...state, verdicts, index: state.notes.length, done: true };
+}
+
+/**
+ * { right, total, flat, sharp, wrong, missed, low, high, problems }
+ * low = flat + wrong notes below (red), high = sharp + wrong notes above
+ * (turquoise), problems = positions in notes that were not right.
+ */
+function scorePerformance(state) {
+  const count = (...kinds) => state.verdicts.filter((v) => v && kinds.includes(v.kind)).length;
+  return {
+    right: count('right'),
+    total: state.notes.length,
+    flat: count('flat'),
+    sharp: count('sharp'),
+    wrong: count('low', 'high'),
+    missed: count('missed'),
+    low: count('flat', 'low'),
+    high: count('sharp', 'high'),
+    problems: state.verdicts.flatMap((v, i) => (v && v.kind !== 'right' ? [i] : [])),
+  };
+}
+
+function settle(state, at, verdict, advance) {
+  const verdicts = [...state.verdicts];
+  verdicts[at] = verdict;
+  const index = state.index + advance;
+  return { ...state, verdicts, index, ignoredAt: -1, done: index >= state.notes.length };
+}
+
+function samePitch(a, b) {
+  return Math.abs(pitchClassCents(a.targetHz, b.targetHz)) < 1;
+}
+
+// ---- src/feedback.js ----
+// Turns "heard X, wanted Y" into a plain-words hint for a beginner. Pure.
+
+
+const OCTAVE_WINDOW = 60; // cents either side of exactly one octave
+const CLOSE_WINDOW = 50; // mi and fa are only 100 cents apart, so "almost" must stay under half that
+
+/**
+ * @param heardName optional name of the note the student actually played,
+ *   e.g. "Mi", used to make the "wrong note" hint concrete.
+ */
+function hintFor(hz, targetHz, heardName = null) {
+  const cents = centsBetween(hz, targetHz);
+  if (Math.abs(cents - 1200) <= OCTAVE_WINDOW) {
+    return { kind: 'octave-high', text: 'Right holes, but too high. Blow softer and slower.' };
+  }
+  if (Math.abs(cents + 1200) <= OCTAVE_WINDOW) {
+    return { kind: 'octave-low', text: 'Right holes, but too low. Blow a little faster.' };
+  }
+  if (Math.abs(cents) <= CLOSE_WINDOW) {
+    return cents > 0
+      ? { kind: 'sharp', text: 'Almost. A little high: blow a touch softer.' }
+      : { kind: 'flat', text: 'Almost. A little low: blow a touch harder and check every hole is sealed.' };
+  }
+  const heard = heardName ? `That sounded like ${heardName}. ` : '';
+  return { kind: 'wrong', text: `${heard}Check the holes in the picture and press each finger flat.` };
+}
+
+// ---- src/calibrate.js ----
+// Live calibration capture: waits until the student holds one steady pitch
+// long enough, then returns its median. Pure.
+
+
+const CAPTURE_DEFAULTS = { holdMs: 1000, steadyCents: 25 };
+
+function createCapture(options = {}) {
+  return { options: { ...CAPTURE_DEFAULTS, ...options }, samples: [] };
+}
+
+/**
+ * @returns { capture, progress (0-1), hz (number when captured, else null) }
+ */
+function captureFeed(capture, event) {
+  const { holdMs, steadyCents } = capture.options;
+  if (event.hz == null) return { capture: { ...capture, samples: [] }, progress: 0, hz: null };
+
+  let samples = [...capture.samples, { time: event.time, hz: event.hz }];
+  const centre = median(samples.map((s) => s.hz));
+  if (Math.abs(centsBetween(event.hz, centre)) > steadyCents) samples = [{ time: event.time, hz: event.hz }];
+
+  const progress = Math.min(1, (event.time - samples[0].time) / holdMs);
+  const next = { ...capture, samples };
+  return { capture: next, progress, hz: progress >= 1 ? median(samples.map((s) => s.hz)) : null };
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[sorted.length >> 1];
+}
+
+// ---- src/pitch/yin.js ----
+// YIN pitch estimation (de Cheveigné & Kawahara, 2002) for one frame of audio.
+// Pure: takes samples, returns { hz, clarity } or null when no clear pitch.
+
+const DEFAULTS = {
+  minHz: 200, // below the lowest note of common bamboo flutes
+  maxHz: 2600, // above the overblown octave of small flutes
+  threshold: 0.15, // first dip under this wins, which avoids octave-low errors
+  maxAperiodicity: 0.4, // give up when even the best dip is this noisy (MIN_CLARITY applies after)
+};
+
+function detectPitch(samples, sampleRate, options = {}) {
+  const { minHz, maxHz, threshold, maxAperiodicity } = { ...DEFAULTS, ...options };
+  const tauMin = Math.max(2, Math.floor(sampleRate / maxHz));
+  const tauMax = Math.min(Math.ceil(sampleRate / minHz), Math.floor(samples.length / 2));
+  if (tauMax <= tauMin) return null;
+
+  const cmnd = cumulativeMeanNormalizedDifference(samples, tauMax);
+
+  let tau = -1;
+  for (let t = tauMin; t <= tauMax; t++) {
+    if (cmnd[t] < threshold) {
+      while (t + 1 <= tauMax && cmnd[t + 1] < cmnd[t]) t++;
+      tau = t;
+      break;
+    }
+  }
+  if (tau === -1) {
+    tau = tauMin;
+    for (let t = tauMin + 1; t <= tauMax; t++) if (cmnd[t] < cmnd[tau]) tau = t;
+    if (cmnd[tau] > maxAperiodicity) return null;
+  }
+
+  return { hz: sampleRate / refineTau(cmnd, tau, tauMax), clarity: 1 - cmnd[tau] };
+}
+
+function rms(samples) {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / samples.length);
+}
+
+function cumulativeMeanNormalizedDifference(samples, tauMax) {
+  const width = samples.length - tauMax;
+  const cmnd = new Float32Array(tauMax + 1);
+  cmnd[0] = 1;
+  let running = 0;
+  for (let tau = 1; tau <= tauMax; tau++) {
+    let diff = 0;
+    for (let i = 0; i < width; i++) {
+      const d = samples[i] - samples[i + tau];
+      diff += d * d;
+    }
+    running += diff;
+    cmnd[tau] = running === 0 ? 1 : (diff * tau) / running;
+  }
+  return cmnd;
+}
+
+// Parabolic interpolation around the dip for sub-sample accuracy.
+function refineTau(cmnd, tau, tauMax) {
+  if (tau <= 1 || tau >= tauMax) return tau;
+  const a = cmnd[tau - 1];
+  const b = cmnd[tau];
+  const c = cmnd[tau + 1];
+  const denom = a - 2 * b + c;
+  return denom === 0 ? tau : tau + (a - c) / (2 * denom);
+}
+
+// ---- src/pitch/track.js ----
+// Turns raw frames into steady pitch events. Shared by the live listener and
+// recorded-clip analysis so both judge notes the same way. Pure.
+
+
+const FRAME_SIZE = 2048;
+// Laptop mics with gain control off pick up a flute at -40 to -55 dBFS, so the
+// silence gate sits low; the clarity check keeps room noise from counting.
+const MIN_LEVEL = 0.002; // about -54 dBFS; quieter frames count as silence
+const MIN_CLARITY = 0.6; // breathy bamboo tone rarely gets above 0.8
+const LOWPASS_HZ = 2200; // flute fundamentals sit below this; breath hiss mostly above
+
+/** Median of the last n estimates; silence clears the history. */
+function createSmoother(n = 5) {
+  const history = [];
+  return (hz) => {
+    if (hz == null) {
+      history.length = 0;
+      return null;
+    }
+    history.push(hz);
+    if (history.length > n) history.shift();
+    const sorted = [...history].sort((a, b) => a - b);
+    return sorted[sorted.length >> 1];
+  };
+}
+
+/** One frame -> { hz, level }. hz is null for silence or unclear sound. */
+function analyseFrame(samples, sampleRate, smoother) {
+  const level = rms(samples);
+  if (level < MIN_LEVEL) return { hz: smoother(null), level };
+  const pitch = detectPitch(lowpass(samples, sampleRate), sampleRate);
+  const hz = pitch && pitch.clarity >= MIN_CLARITY ? pitch.hz : null;
+  return { hz: smoother(hz), level };
+}
+
+// Two one-pole low-pass passes: cheap, and enough to take the edge off breath noise.
+function lowpass(samples, sampleRate) {
+  const a = Math.exp((-2 * Math.PI * LOWPASS_HZ) / sampleRate);
+  const out = Float32Array.from(samples);
+  for (let pass = 0; pass < 2; pass++) {
+    let y = out[0];
+    for (let i = 0; i < out.length; i++) out[i] = y = (1 - a) * out[i] + a * y;
+  }
+  return out;
+}
+
+/** Whole recording -> pitch events every hop samples, time in ms. */
+function pitchTrack(samples, sampleRate, { frameSize = FRAME_SIZE, hop = 1024 } = {}) {
+  const smoother = createSmoother();
+  const events = [];
+  for (let start = 0; start + frameSize <= samples.length; start += hop) {
+    const frame = samples.subarray(start, start + frameSize);
+    events.push({ time: ((start + frameSize) / sampleRate) * 1000, ...analyseFrame(frame, sampleRate, smoother) });
+  }
+  return events;
+}
+
+/** Median pitch of the steadiest stretch of a recording, for calibration. */
+function steadyPitch(events, { minFrames = 6 } = {}) {
+  const voiced = events.map((e) => e.hz).filter((hz) => hz != null);
+  if (voiced.length < minFrames) return null;
+  // Drop the attack and release, keep the middle of the note.
+  const trim = Math.floor(voiced.length / 4);
+  const middle = voiced.slice(trim, voiced.length - trim).sort((a, b) => a - b);
+  return middle[middle.length >> 1];
+}
+
+// ---- src/pitch/listener.js ----
+// Live microphone listener. Calls onPitch({ time, hz, level }) about 60 times a second.
+
+
+/** Older iPhones (Safari before 14.5) only have the prefixed name. */
+function newAudioContext() {
+  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+  return new Ctx();
+}
+
+/**
+ * @param onState optional, called with the audio state: "running" once sound
+ *   flows, "suspended" (or "interrupted" on iPhone, e.g. after a phone call or
+ *   switching apps) while the browser waits for a tap before allowing audio,
+ *   and "ended" when the browser has switched the microphone off for good
+ *   (iPhones do this when the page goes to the background).
+ */
+async function startListening(onPitch, onState = () => {}) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('no-microphone-api');
+  const stream = await navigator.mediaDevices.getUserMedia({
+    // Flute tone is what we want to measure, so switch off voice processing.
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  const ctx = newAudioContext();
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = FRAME_SIZE;
+  source.connect(analyser);
+
+  // Some browsers start audio paused until the page is tapped once, and
+  // iPhones pause it again after a call or a trip to another app. Whenever it
+  // is paused, the next tap or key press anywhere starts it again.
+  const resume = () => ctx.resume().catch(() => {});
+  const armResume = () => {
+    document.addEventListener('pointerdown', resume, { once: true });
+    document.addEventListener('keydown', resume, { once: true });
+  };
+  ctx.onstatechange = () => {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') armResume();
+    onState(ctx.state);
+  };
+  if (ctx.state !== 'running') armResume();
+  onState(ctx.state);
+
+  // Coming back to the page: try to restart audio without a tap, and report
+  // a microphone the browser has switched off so the app can ask for it again.
+  const track = stream.getAudioTracks()[0];
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    if (track?.readyState === 'ended') onState('ended');
+    else if (ctx.state !== 'running') resume();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  if (track) track.onended = () => document.visibilityState === 'visible' && onState('ended');
+
+  const frame = new Float32Array(FRAME_SIZE);
+  const smoother = createSmoother();
+  let rafId = 0;
+  const tick = () => {
+    analyser.getFloatTimeDomainData(frame);
+    onPitch({ time: performance.now(), ...analyseFrame(frame, ctx.sampleRate, smoother) });
+    rafId = requestAnimationFrame(tick);
+  };
+  tick();
+
+  return {
+    /** Start audio that the browser held back until a tap. Call from a click. */
+    resume: () => ctx.resume(),
+    stop() {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('pointerdown', resume);
+      document.removeEventListener('keydown', resume);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (track) track.onended = null;
+      ctx.onstatechange = null;
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close();
+    },
+  };
+}
+
+/** Decode an uploaded recording to mono samples. */
+async function decodeRecording(file) {
+  const ctx = newAudioContext();
+  try {
+    const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+    return { samples: audio.getChannelData(0), sampleRate: audio.sampleRate };
+  } finally {
+    ctx.close();
+  }
+}
+
+// ---- src/synth.js ----
+// Soft flute-like tone for "Hear it". Must be started from a click (browser rule).
+
+let ctx = null;
+
+function audioContext() {
+  ctx ??= new (globalThis.AudioContext || globalThis.webkitAudioContext)();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {}); // iPhones can also be "interrupted"
+  return ctx;
+}
+
+/** Schedule one note; returns when it ends (AudioContext seconds). */
+function playTone(hz, seconds, startAt = null, destination = null) {
+  const ac = audioContext();
+  const t0 = startAt ?? ac.currentTime + 0.02;
+  const t1 = t0 + seconds;
+
+  const out = ac.createGain();
+  out.gain.setValueAtTime(0, t0);
+  out.gain.linearRampToValueAtTime(0.22, t0 + 0.06);
+  out.gain.setValueAtTime(0.22, Math.max(t0 + 0.06, t1 - 0.08));
+  out.gain.linearRampToValueAtTime(0, t1);
+  out.connect(destination ?? ac.destination);
+
+  // Fundamental plus a quiet octave gives a breathy, flute-like colour.
+  const partials = [
+    { ratio: 1, gain: 1 },
+    { ratio: 2, gain: 0.12 },
+    { ratio: 3, gain: 0.04 },
+  ];
+  const vibrato = ac.createOscillator();
+  vibrato.frequency.value = 5;
+  const vibratoDepth = ac.createGain();
+  vibratoDepth.gain.setValueAtTime(0, t0);
+  vibratoDepth.gain.linearRampToValueAtTime(hz * 0.004, t0 + Math.min(0.4, seconds));
+  vibrato.connect(vibratoDepth);
+
+  for (const p of partials) {
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = hz * p.ratio;
+    vibratoDepth.connect(osc.frequency);
+    const g = ac.createGain();
+    g.gain.value = p.gain;
+    osc.connect(g).connect(out);
+    osc.start(t0);
+    osc.stop(t1 + 0.05);
+  }
+  vibrato.start(t0);
+  vibrato.stop(t1 + 0.05);
+  return t1;
+}
+
+/**
+ * Play notes [{ targetHz, beats }] at a tempo. onNote(i) fires as each starts.
+ * Returns a stop() function.
+ */
+function playSequence(notes, bpm, onNote = () => {}) {
+  const ac = audioContext();
+  const beat = 60 / bpm;
+  let t = ac.currentTime + 0.1;
+  const timers = [];
+  const bus = ac.createGain();
+  bus.connect(ac.destination);
+  notes.forEach((note, i) => {
+    const length = note.beats * beat;
+    playTone(note.targetHz, length * 0.92, t, bus);
+    timers.push(setTimeout(() => onNote(i), (t - ac.currentTime) * 1000));
+    t += length;
+  });
+  timers.push(setTimeout(() => onNote(-1), (t - ac.currentTime) * 1000));
+  return () => {
+    timers.forEach(clearTimeout);
+    bus.disconnect();
+  };
+}
+
+// ---- src/recorder.js ----
+// Records the microphone into an audio Blob the student can play back and
+// the lesson can check. Browser only.
+
+async function startRecording() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    throw new Error('no-recorder-api');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data.size) chunks.push(e.data);
+  };
+  recorder.start();
+
+  return {
+    stop() {
+      return new Promise((resolve) => {
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        };
+        recorder.stop();
+      });
+    },
+  };
+}
+
+// ---- src/store.js ----
+// Storage adapter. A store has two collections, flutes and songs, each with
+// the same shape: { list(): Promise<item[]>, save(item), remove(id) }.
+// The class site will add one more adapter backed by its own API.
+
+
+const COLLECTIONS = {
+  flutes: { normalize: normalizeFlute, sortKey: (f) => f.name },
+  songs: { normalize: normalizeSongRecord, sortKey: (s) => s.title },
+};
+const LOCAL_PREFIX = 'flute-coach:';
+
+/** Prefer the Artifact's shared database, then this browser, then memory. */
+async function openStore() {
+  try {
+    const db = await globalThis.claude?.use?.('db');
+    if (db) return artifactDbStore(db);
+  } catch {
+    // fall through to browser storage
+  }
+  return browserStore() ?? memoryStore();
+}
+
+function artifactDbStore(db) {
+  return makeStore('shared', 'Saved for everyone who opens this page', (name, { normalize }) => {
+    const coll = db.collection(name);
+    return {
+      async list() {
+        const snap = await coll.get();
+        return snap.docs.map((d) => normalize(d.data())).filter(Boolean);
+      },
+      save: (item) => coll.doc(item.id).set(item),
+      remove: (id) => coll.doc(id).delete(),
+    };
+  });
+}
+
+function browserStore(storage = safeLocalStorage()) {
+  if (!storage) return null;
+  return makeStore('browser', 'Saved in this browser only', (name, { normalize }) => {
+    const key = LOCAL_PREFIX + name;
+    const read = () => {
+      try {
+        const parsed = JSON.parse(storage.getItem(key) ?? '[]');
+        return Array.isArray(parsed) ? parsed.map(normalize).filter(Boolean) : [];
+      } catch {
+        return [];
+      }
+    };
+    const write = (list) => storage.setItem(key, JSON.stringify(list));
+    return {
+      list: async () => read(),
+      async save(item) {
+        write([...read().filter((x) => x.id !== item.id), item]);
+      },
+      async remove(id) {
+        write(read().filter((x) => x.id !== id));
+      },
+    };
+  });
+}
+
+function memoryStore() {
+  return makeStore('memory', 'Not saved: changes are lost when the page closes', () => {
+    let items = [];
+    return {
+      list: async () => items,
+      async save(item) {
+        items = [...items.filter((x) => x.id !== item.id), item];
+      },
+      async remove(id) {
+        items = items.filter((x) => x.id !== id);
+      },
+    };
+  });
+}
+
+// Builds { kind, label, flutes, songs }, sorting every list by name.
+function makeStore(kind, label, collection) {
+  const store = { kind, label };
+  for (const [name, spec] of Object.entries(COLLECTIONS)) {
+    const coll = collection(name, spec);
+    store[name] = { ...coll, list: async () => sortBy(await coll.list(), spec.sortKey) };
+  }
+  return store;
+}
+
+function sortBy(list, key) {
+  return [...list].sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }));
+}
+
+function safeLocalStorage() {
+  try {
+    const s = globalThis.localStorage;
+    s.setItem(LOCAL_PREFIX + 'probe', '1');
+    s.removeItem(LOCAL_PREFIX + 'probe');
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+// ---- src/ui/flute-svg.js ----
+// Draws a side-blown bamboo flute with six finger holes as an SVG string.
+// Covered holes are light blue, open holes black; holes that change from the
+// previous note pulse.
+
+const VIEW_W = 640;
+const VIEW_H = 160;
+const TUBE_Y = 62;
+const TUBE_H = 46;
+const MOUTH_X = 88;
+const HOLE_X = [250, 300, 350, 430, 480, 530];
+const HOLE_R = 18;
+
+/**
+ * @param holes six 0/1 values, hole 1 nearest the mouth
+ * @param options.previous holes of the previous note, to highlight changes
+ * @param options.overblow show the "blow harder" badge
+ * @param options.compact smaller drawing without hand labels
+ */
+function fluteSvg(holes, { previous = null, overblow = false, compact = false, label = 'Flute fingering' } = {}) {
+  const parts = [];
+  parts.push(
+    `<rect class="tube" x="24" y="${TUBE_Y}" width="592" height="${TUBE_H}" rx="${TUBE_H / 2}"/>`,
+    `<line class="node" x1="160" y1="${TUBE_Y}" x2="160" y2="${TUBE_Y + TUBE_H}"/>`,
+    `<line class="node" x1="586" y1="${TUBE_Y}" x2="586" y2="${TUBE_Y + TUBE_H}"/>`,
+    `<ellipse class="mouth" cx="${MOUTH_X}" cy="${TUBE_Y + TUBE_H / 2}" rx="13" ry="10"/>`,
+  );
+  holes.forEach((covered, i) => {
+    const changed = previous && previous[i] !== covered;
+    const cls = ['hole', covered ? 'covered' : 'open', changed ? 'changed' : ''].join(' ').trim();
+    parts.push(
+      `<circle class="${cls}" data-hole="${i}" cx="${HOLE_X[i]}" cy="${TUBE_Y + TUBE_H / 2}" r="${HOLE_R}"/>`,
+      `<text class="hole-num" x="${HOLE_X[i]}" y="${TUBE_Y + TUBE_H + 28}">${i + 1}</text>`,
+    );
+  });
+  if (!compact) {
+    parts.push(
+      `<text class="caption" x="${MOUTH_X}" y="${TUBE_Y - 14}">blow here</text>`,
+      `<path class="bracket" d="M${HOLE_X[0] - 16} ${TUBE_Y - 12}v-8H${HOLE_X[2] + 16}v8"/>`,
+      `<text class="caption" x="${HOLE_X[1]}" y="${TUBE_Y - 30}">left hand</text>`,
+      `<path class="bracket" d="M${HOLE_X[3] - 16} ${TUBE_Y - 12}v-8H${HOLE_X[5] + 16}v8"/>`,
+      `<text class="caption" x="${HOLE_X[4]}" y="${TUBE_Y - 30}">right hand</text>`,
+    );
+  }
+  if (overblow) {
+    parts.push(`<text class="overblow" x="${MOUTH_X}" y="${TUBE_Y + TUBE_H + 30}">blow harder</text>`);
+  }
+  const covered = holes.map((h, i) => (h ? i + 1 : null)).filter(Boolean);
+  const desc = covered.length ? `Cover holes ${covered.join(', ')}` : 'All holes open';
+  return `<svg class="flute${compact ? ' compact' : ''}" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="${label}: ${desc}">${parts.join('')}</svg>`;
+}
+
+/** Compact text form used in lists, e.g. "●●● ●○○". */
+function holesText(holes) {
+  const s = holes.map((h) => (h ? '●' : '○')).join('');
+  return `${s.slice(0, 3)} ${s.slice(3)}`;
+}
+
+// ---- src/notation.js ----
+// Music notation maths for drawing a song on a treble staff. Pure.
+//
+// Positions count diatonic steps up from the bottom staff line (E4 = 0), so
+// even positions sit on lines and odd ones in spaces; the top line is F5 = 8.
+
+
+const LETTERS = 'CDEFGAB';
+const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+// How each major key's home note is spelled, and its signature (+ sharps, - flats).
+const TONIC_SPELLING = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const KEY_SIGNATURE = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
+const SHARP_ORDER = 'FCGDAEB';
+const FLAT_ORDER = 'BEADGCF';
+// Treble-staff positions for the signature's sharps and flats, in order.
+const SHARP_POSITIONS = [8, 5, 9, 6, 3, 7, 4];
+const FLAT_POSITIONS = [4, 7, 3, 6, 2, 5, 1];
+// Scale degree (0 = do) for each semitone above the home note; chromatic notes
+// borrow the degree below (raised), except the flat seventh.
+const DEGREE_OF_STEP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6];
+
+/** { count, alter: { F: 1, C: 1, ... } } for the major key on tonicPc. */
+function keySignature(tonicPc) {
+  const count = KEY_SIGNATURE[mod12(tonicPc)];
+  const order = count >= 0 ? SHARP_ORDER : FLAT_ORDER;
+  const alter = {};
+  for (const letter of order.slice(0, Math.abs(count))) alter[letter] = Math.sign(count);
+  return { count, alter };
+}
+
+/**
+ * Spell a MIDI note in the major key on tonicPc.
+ * @returns { letter, alter (-2..2), octave, position, accidental } accidental
+ *   is what to print beside the note against the key signature: null, '#', 'b' or 'n'
+ */
+function spellNote(midi, tonicPc) {
+  const tonic = mod12(tonicPc);
+  const degree = DEGREE_OF_STEP[mod12(midi - tonic)];
+  const letterIndex = (LETTERS.indexOf(TONIC_SPELLING[tonic][0]) + degree) % 7;
+  const letter = LETTERS[letterIndex];
+  let alter = mod12(midi - LETTER_PC[letterIndex]);
+  if (alter > 6) alter -= 12;
+  const octave = Math.floor((midi - alter) / 12) - 1;
+  const position = (octave - 4) * 7 + letterIndex - 2;
+  const keyAlter = keySignature(tonic).alter[letter] ?? 0;
+  const accidental = alter === keyAlter ? null : alter === 0 ? 'n' : alter > 0 ? '#' : 'b';
+  return { letter, alter, octave, position, accidental };
+}
+
+/**
+ * How to draw a note of this many beats (quarter note = 1 beat).
+ * @returns { head: 'filled'|'hollow'|'whole', stem, flags, dotted }
+ */
+function noteShape(beats) {
+  const shapes = [
+    [4, { head: 'whole', stem: false, flags: 0, dotted: false }],
+    [3, { head: 'hollow', stem: true, flags: 0, dotted: true }],
+    [2, { head: 'hollow', stem: true, flags: 0, dotted: false }],
+    [1.5, { head: 'filled', stem: true, flags: 0, dotted: true }],
+    [1, { head: 'filled', stem: true, flags: 0, dotted: false }],
+    [0.75, { head: 'filled', stem: true, flags: 1, dotted: true }],
+    [0.5, { head: 'filled', stem: true, flags: 1, dotted: false }],
+    [0.25, { head: 'filled', stem: true, flags: 2, dotted: false }],
+  ];
+  const [, shape] = shapes.reduce((best, s) => (Math.abs(s[0] - beats) < Math.abs(best[0] - beats) ? s : best));
+  return shape;
+}
+
+/**
+ * Octaves to write the song lower (or higher) so it sits on the staff, the way
+ * high flutes are often written: a multiple of 12, or 0.
+ */
+function writtenShift(midis) {
+  if (midis.length === 0) return 0;
+  const sorted = [...midis].sort((a, b) => a - b);
+  const middle = sorted[sorted.length >> 1];
+  return -12 * Math.round((middle - 71) / 12) || 0; // keep the middle near B4, the staff's middle line
+}
+
+/** The song's home note as a pitch class, from any fitted note. */
+function tonicPitchClass(note, midi) {
+  return mod12(Math.round(midi) - note.step);
+}
+
+// ---- src/ui/staff.js ----
+// Draws song notes on a treble staff as SVG strings, with the words under the
+// notes. Each note is a <g class="syl" data-index> so the page can colour the
+// current note and the judged notes with CSS, the same way as before.
+
+
+const STEP_Y = 5; // half a staff space
+const BOTTOM_LINE_Y = 74; // E4 (position 0)
+const HEIGHT = 128;
+const LYRIC_Y = 108;
+const VERDICT_Y = 122;
+const LETTER_Y = 16;
+const CLEF_W = 34;
+const KEY_ACC_W = 9;
+const NOTE_MIN_W = 26;
+const LYRIC_CHAR_W = 6.6;
+const BAR_GAP = 8;
+const STEM = 30;
+
+const yOf = (position) => BOTTOM_LINE_Y - position * STEP_Y;
+
+/**
+ * Everything the staff needs about a song, worked out once per fit.
+ * @param notes fitted notes { step, beats, lyric, line, index, targetHz }
+ */
+function staffInfo(notes, beatsPerBar = 4) {
+  if (notes.length === 0) return { notes: [], tonicPc: 0, shift: 0, beatsPerBar, key: keySignature(0) };
+  const midis = notes.map((n) => Math.round(hzToMidi(n.targetHz)));
+  const tonicPc = tonicPitchClass(notes[0], midis[0]);
+  const shift = writtenShift(midis);
+  let beat = 0;
+  const placed = notes.map((note, i) => {
+    const spelled = spellNote(midis[i] + shift, tonicPc);
+    const start = beat;
+    beat += note.beats;
+    const endsBar = Math.abs(beat / beatsPerBar - Math.round(beat / beatsPerBar)) < 1e-6;
+    const textW = Math.max((note.lyric ?? '').length, 2) * LYRIC_CHAR_W + 6;
+    const width = Math.max(NOTE_MIN_W, textW) + (spelled.accidental ? 10 : 0) + (endsBar ? BAR_GAP : 0);
+    return { note, spelled, shape: noteShape(note.beats), start, endsBar, width };
+  });
+  return { notes: placed, tonicPc, shift, beatsPerBar, key: keySignature(tonicPc) };
+}
+
+function headerWidth(info) {
+  return 6 + CLEF_W + Math.abs(info.key.count) * KEY_ACC_W + 8;
+}
+
+/**
+ * Split the song into staff rows that fit maxWidth, breaking at song lines
+ * and, inside a long line, at bar lines.
+ * @returns arrays of placed notes, one per row
+ */
+function layoutRows(info, maxWidth) {
+  // Group notes into bars; a song line always ends a bar.
+  const bars = [];
+  info.notes.forEach((p, i) => {
+    const last = bars.at(-1);
+    const previous = info.notes[i - 1];
+    if (!last || previous.endsBar || previous.note.line !== p.note.line) bars.push([p]);
+    else last.push(p);
+  });
+  const rows = [];
+  let width = 0;
+  for (const bar of bars) {
+    const barWidth = bar.reduce((sum, p) => sum + p.width, 0);
+    const row = rows.at(-1);
+    const sameLine = row && row.at(-1).note.line === bar[0].note.line;
+    if (row && sameLine && width + barWidth <= maxWidth) {
+      row.push(...bar);
+      width += barWidth;
+    } else {
+      rows.push([...bar]);
+      width = headerWidth(info) + barWidth;
+    }
+  }
+  return rows;
+}
+
+/** One staff row as an SVG string. */
+function staffRowSvg(info, row, { label = 'Music' } = {}) {
+  const parts = [];
+  const header = headerWidth(info);
+  const width = header + row.reduce((sum, p) => sum + p.width, 0) + 4;
+
+  for (let pos = 0; pos <= 8; pos += 2) {
+    parts.push(`<line class="staff-line" x1="4" y1="${yOf(pos)}" x2="${width - 2}" y2="${yOf(pos)}"/>`);
+  }
+  parts.push(`<text class="clef" x="8" y="${yOf(2)}">&#x1D11E;</text>`);
+  const positions = info.key.count >= 0 ? SHARP_POSITIONS : FLAT_POSITIONS;
+  const glyph = info.key.count >= 0 ? '&#x266F;' : '&#x266D;';
+  for (let k = 0; k < Math.abs(info.key.count); k++) {
+    parts.push(`<text class="key-acc" x="${6 + CLEF_W + k * KEY_ACC_W}" y="${yOf(positions[k]) + 4}">${glyph}</text>`);
+  }
+
+  let x = header;
+  for (const p of row) {
+    parts.push(noteSvg(p, x));
+    x += p.width;
+    if (p.endsBar) parts.push(`<line class="bar-line" x1="${x - BAR_GAP / 2}" y1="${yOf(8)}" x2="${x - BAR_GAP / 2}" y2="${yOf(0)}"/>`);
+  }
+  const shiftNote = info.shift ? `<text class="octave-note" x="${width - 4}" y="${LETTER_Y - 4}">${info.shift < 0 ? 'sounds higher than written' : 'sounds lower than written'}</text>` : '';
+  return `<svg class="staff" viewBox="0 0 ${width} ${HEIGHT}" width="${width}" height="${HEIGHT}" role="img" aria-label="${label}">${parts.join('')}${shiftNote}</svg>`;
+}
+
+function noteSvg(p, x0) {
+  const { note, spelled, shape } = p;
+  const body = p.width - (p.endsBar ? BAR_GAP : 0);
+  const cx = x0 + body / 2 + (spelled.accidental ? 5 : 0);
+  const cy = yOf(spelled.position);
+  const parts = [`<rect class="hl" x="${x0 + 1}" y="2" width="${body - 2}" height="${HEIGHT - 4}" rx="6"/>`];
+
+  // Ledger lines below and above the staff.
+  for (let pos = -2; pos >= spelled.position; pos -= 2) parts.push(ledger(cx, pos));
+  for (let pos = 10; pos <= spelled.position; pos += 2) parts.push(ledger(cx, pos));
+
+  if (spelled.accidental) {
+    const sign = { '#': '&#x266F;', b: '&#x266D;', n: '&#x266E;' }[spelled.accidental];
+    parts.push(`<text class="acc" x="${cx - 15}" y="${cy + 5}">${sign}</text>`);
+  }
+  const head = shape.head === 'filled' ? 'head' : 'head hollow';
+  parts.push(`<ellipse class="${head}" cx="${cx}" cy="${cy}" rx="6.2" ry="4.4" transform="rotate(-20 ${cx} ${cy})"/>`);
+  if (shape.dotted) parts.push(`<circle class="dot" cx="${cx + 10}" cy="${cy - (spelled.position % 2 === 0 ? 3 : 0)}" r="1.8"/>`);
+  if (shape.stem) {
+    const up = spelled.position < 4;
+    const sx = up ? cx + 5.6 : cx - 5.6;
+    const tip = up ? cy - STEM : cy + STEM;
+    parts.push(`<line class="stem" x1="${sx}" y1="${cy}" x2="${sx}" y2="${tip}"/>`);
+    for (let f = 0; f < shape.flags; f++) {
+      const fy = tip + (up ? f * 7 : -f * 7);
+      parts.push(up
+        ? `<path class="flag" d="M${sx} ${fy} q 2 7 9 10 q -4 -2 -9 -5 z"/>`
+        : `<path class="flag" d="M${sx} ${fy} q 2 -7 9 -10 q -4 2 -9 5 z"/>`);
+    }
+  }
+  parts.push(
+    `<text class="letter" x="${cx}" y="${LETTER_Y}">${letterName(note.targetHz)}</text>`,
+    `<text class="lyric" x="${cx}" y="${LYRIC_Y}">${escapeText(note.lyric ?? '')}</text>`,
+    `<text class="syl-verdict" x="${cx}" y="${VERDICT_Y}"></text>`,
+  );
+  return `<g class="syl" data-index="${note.index}" role="button" tabindex="0" aria-label="${escapeText(note.lyric || letterName(note.targetHz))}">${parts.join('')}</g>`;
+}
+
+function ledger(cx, pos) {
+  return `<line class="ledger" x1="${cx - 10}" y1="${yOf(pos)}" x2="${cx + 10}" y2="${yOf(pos)}"/>`;
+}
+
+function escapeText(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ---- src/ui/dom.js ----
+// Small DOM helpers shared by the page controller.
+
+const $ = (id) => document.getElementById(id);
+
+/** el('button', { class, text, onclick, ...attributes }, ...children) */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value === true) node.setAttribute(key, '');
+    else if (value !== false && value != null) node.setAttribute(key, value);
+  }
+  node.append(...children.filter((c) => c != null));
+  return node;
+}
+
+let toastTimer = 0;
+function toast(message) {
+  const t = $('toast');
+  t.textContent = message;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 4000);
+}
+
+// ---- src/app.js ----
+// Page controller: wires the pure modules to the DOM in index.html.
+// Three screens: Play (lessons), Teach my flute (holes -> note), Add a song.
+
+
+const HINT_DELAY_MS = 350;
+const RESULT_HINT_MS = 12000; // keep a recording or play-along result on screen this long
+const METER_RANGE_CENTS = 100;
+const HOME_NOTE_CHOICES = Array.from({ length: 30 }, (_, i) => 55 + i); // G3 to C6
+const STEP_NAMES = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
+const TABS = ['play', 'teach', 'songs'];
+
+const app = {
+  store: null,
+  flutes: [],
+  songs: [], // stored song records
+  fluteId: null,
+  tab: 'play',
+  pieceId: 'jingle-bells',
+  bpm: 60,
+  fit: null,
+  lesson: null,
+  mic: { state: 'starting', listener: null, error: '' },
+  playAlong: null,
+  teach: { holes: [1, 1, 1, 1, 1, 1], overblow: false, capture: createCapture(), result: null },
+  stopPlayback: null,
+  mutedUntil: 0, // ignore the microphone while the app plays a note itself
+  hintHeldUntil: 0, // live hints wait while a result is showing
+  pendingDelete: null,
+  rec: { state: 'idle', handle: null, blob: null, url: '', startIndex: 0, startedAt: 0, timer: 0 },
+  perf: null, // Play the song: { state (performance.js), seg (segment.js) }
+  verdicts: null, // colours on the sheet: one verdict (or null) per song note
+  staff: null, // the fitted song laid out for the staff (ui/staff.js)
+};
+
+// ---------- preferences (per viewer, convenience only) ----------
+
+const PREFS_KEY = 'flute-coach:prefs';
+function loadPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm }));
+  } catch {
+    // storage blocked: preferences just aren't remembered
+  }
+}
+
+// ---------- flutes ----------
+
+function selectedFlute() {
+  return app.flutes.find((f) => f.id === app.fluteId) ?? null;
+}
+
+async function saveFlute(flute) {
+  app.flutes = [...app.flutes.filter((f) => f.id !== flute.id), flute];
+  try {
+    await app.store.flutes.save(flute);
+  } catch {
+    toast('Could not save that change. Check your connection and try again.');
+  }
+}
+
+async function addFlute(name) {
+  const used = new Set(app.flutes.map((f) => f.color));
+  const color = FLUTE_COLORS.find((c) => !used.has(c)) ?? FLUTE_COLORS[app.flutes.length % FLUTE_COLORS.length];
+  const flute = createFlute({ name, color });
+  await saveFlute(flute);
+  return flute;
+}
+
+async function setUpTwoFlutes() {
+  let chosen = null;
+  for (const { isDefault, ...preset } of STARTER_FLUTES) {
+    const flute = createFlute(preset);
+    await saveFlute(flute);
+    if (isDefault || !chosen) chosen = flute;
+  }
+  selectFlute(chosen.id);
+}
+
+async function deleteFlute(id) {
+  app.pendingDelete = null;
+  app.flutes = app.flutes.filter((f) => f.id !== id);
+  try {
+    await app.store.flutes.remove(id);
+  } catch {
+    toast('Could not delete that flute. Try again.');
+  }
+  if (app.fluteId === id) app.fluteId = app.flutes[0]?.id ?? null;
+  savePrefs();
+  resetTeach();
+  refitLesson();
+  renderAll();
+}
+
+function selectFlute(id) {
+  app.fluteId = id;
+  savePrefs();
+  resetTeach();
+  refitLesson();
+  renderAll();
+}
+
+// ---------- songs ----------
+
+function allPieces() {
+  return [...PIECES, ...app.songs.map(songFromRecord).filter(Boolean)];
+}
+
+function currentPiece() {
+  const pieces = allPieces();
+  return pieces.find((p) => p.id === app.pieceId) ?? pieces.find((p) => p.id === 'jingle-bells');
+}
+
+function selectPiece(id) {
+  app.pieceId = id;
+  savePrefs();
+  refitLesson();
+  renderPlay();
+}
+
+async function saveSong(record) {
+  app.songs = [...app.songs.filter((s) => s.id !== record.id), record];
+  try {
+    await app.store.songs.save(record);
+  } catch {
+    toast('Could not save the song. Try again.');
+  }
+}
+
+async function deleteSong(id) {
+  app.pendingDelete = null;
+  app.songs = app.songs.filter((s) => s.id !== id);
+  try {
+    await app.store.songs.remove(id);
+  } catch {
+    toast('Could not delete that song. Try again.');
+  }
+  if (app.pieceId === id) app.pieceId = 'jingle-bells';
+  savePrefs();
+  refitLesson();
+  renderSongs();
+}
+
+// ---------- lesson ----------
+
+function refitLesson(keepIndex = false) {
+  const flute = selectedFlute();
+  const oldIndex = app.lesson?.index ?? 0;
+  stopPlayAlong();
+  stopPerformance();
+  app.verdicts = null;
+  app.fit = flute ? fitSong(currentPiece(), flute) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes) : null;
+  app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
+  if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
+}
+
+function noteName(note) {
+  return solfege(note.step) ?? midiName(hzToMidi(note.targetHz));
+}
+
+/** "A#": the real note on this flute, which the sheet and stage lead with. */
+function noteLetter(note) {
+  return letterName(note.targetHz);
+}
+
+/** Do-re-mi name (in the song's key) of the flute note closest to hz, in any octave. */
+function heardName(hz) {
+  const flute = selectedFlute();
+  if (!flute || !app.fit?.ok) return null;
+  let best = null;
+  for (const fingering of flute.fingerings) {
+    const cents = Math.abs(pitchClassCents(hz, fingeringHz(flute, fingering)));
+    if (!best || cents < best.cents) best = { fingering, cents };
+  }
+  return best.cents < 60 ? solfege(best.fingering.step - app.fit.shift) : null;
+}
+
+// "I hear: Mi (A#4)" under the meter, so a student can see the mic is working.
+function renderHearing(event) {
+  const line = $('hear-now');
+  if (!line) return;
+  if (event.hz == null) {
+    line.textContent = event.level > 0.01 ? 'I hear sound, but no clear note yet. Blow a steady note.' : 'I hear: nothing yet.';
+    return;
+  }
+  const name = heardName(event.hz);
+  line.replaceChildren('I hear: ', el('strong', { text: name ? `${name} (${midiName(hzToMidi(event.hz))})` : midiName(hzToMidi(event.hz)) }));
+}
+
+function onLessonPitch(event) {
+  if (!app.lesson || app.lesson.done) return;
+  const before = app.lesson.index;
+  app.lesson = feed(app.lesson, event);
+  if (app.lesson.index !== before) {
+    playTone(1568, 0.06); // quiet tick: "got it"
+    app.hintHeldUntil = 0; // playing on moves past any result message
+    renderStage();
+    renderSheetState();
+  } else {
+    renderMeter($('learn-meter'), app.lesson.lastCents, toleranceOf(app.lesson));
+    renderHint(event);
+  }
+  renderHearing(event);
+}
+
+function renderHint(event) {
+  const s = app.lesson;
+  if (performance.now() < app.hintHeldUntil) return;
+  if (s.needRelease && event.hz != null) return showHint('Same note again: stop for a moment, then play it again.', 'info');
+  if (event.hz == null) return showHint(listeningText(), 'info');
+  if (s.heldSince != null) return showHint('That is it. Keep holding.', 'good');
+  if (s.wrongSince != null && event.time - s.wrongSince >= HINT_DELAY_MS) {
+    showHint(hintFor(event.hz, currentNote(s).targetHz, heardName(event.hz)).text, 'warn');
+  }
+}
+
+function listeningText() {
+  if (app.mic.state === 'on') return 'Listening. Play the note in the picture.';
+  if (app.mic.state === 'waiting') return 'Tap anywhere on the page to start listening.';
+  return 'Cover the blue holes and play.';
+}
+
+// The stage is re-rendered when notes advance, so look the hint up each time.
+// holdMs keeps a result on screen instead of live "listening" hints.
+function showHint(text, kind, holdMs = 0) {
+  app.hintHeldUntil = holdMs ? performance.now() + holdMs : 0;
+  const hint = $('learn-hint');
+  if (!hint) {
+    if (holdMs) toast(text); // a result with no stage to show it; live hints just wait
+    return;
+  }
+  hint.textContent = text;
+  hint.dataset.kind = kind;
+}
+
+function restartLesson() {
+  stopPlayAlong();
+  stopPerformance();
+  app.verdicts = null;
+  if (app.lesson) app.lesson = jumpTo(app.lesson, 0);
+  renderStage();
+  renderSheetState();
+  paintVerdicts();
+}
+
+function hearCurrent() {
+  const note = app.lesson && currentNote(app.lesson);
+  if (!note) return;
+  const seconds = Math.max(0.6, (note.beats * 60) / app.bpm);
+  playTone(note.targetHz, seconds);
+  muteFor(seconds);
+}
+
+function hearLine() {
+  if (!app.lesson) return;
+  stopPlayback();
+  const note = currentNote(app.lesson) ?? app.fit.notes.at(-1);
+  const line = app.fit.notes.filter((n) => n.line === note.line && n.index >= note.index);
+  muteFor(line.reduce((sum, n) => sum + (n.beats * 60) / app.bpm, 0.1));
+  app.stopPlayback = playSequence(line, app.bpm, (i) => {
+    document.querySelectorAll('.syl.playing').forEach((n) => n.classList.remove('playing'));
+    if (i >= 0) document.querySelectorAll(`.syl[data-index="${line[i].index}"]`).forEach((n) => n.classList.add('playing'));
+    else app.stopPlayback = null;
+  });
+}
+
+function muteFor(seconds) {
+  app.mutedUntil = performance.now() + seconds * 1000 + 250;
+}
+
+function stopPlayback() {
+  app.stopPlayback?.();
+  app.stopPlayback = null;
+  app.mutedUntil = 0;
+  document.querySelectorAll('.syl.playing').forEach((n) => n.classList.remove('playing'));
+}
+
+// A recording is judged like Play the song: every note gets a colour and the
+// take gets a score, from the note the recording started at.
+async function checkRecording(file, fromIndex = null) {
+  if (!file || !app.lesson) return;
+  stopPlayAlong();
+  stopPerformance();
+  const start = fromIndex ?? (app.lesson.done ? 0 : app.lesson.index);
+  showHint('Checking your recording…', 'info', RESULT_HINT_MS);
+  let samples, sampleRate;
+  try {
+    ({ samples, sampleRate } = await decodeRecording(file));
+  } catch {
+    showHint('Could not read that recording. Try a different file or record again.', 'warn', RESULT_HINT_MS);
+    return;
+  }
+  const events = pitchTrack(samples, sampleRate);
+  const notes = app.fit.notes.slice(start);
+  let state = createPerformance(notes, flutePitches());
+  for (const played of segmentAll(events)) state = performanceFeed(state, played);
+  state = finishPerformance(state);
+  app.verdicts = app.fit.notes.map((n) => (n.index < start ? null : state.verdicts[n.index - start]));
+  const score = scorePerformance(state);
+  renderScoreCard(score, notes, {
+    title: start === 0 ? 'Your recording' : `Your recording, from "${notes[0].lyric || noteName(notes[0])}"`,
+    note: score.right === 0 ? zeroNotesReason(events, notes[0]) : '',
+  });
+}
+
+// When a recording matched nothing, say whether the app heard no notes at all
+// or heard a different note, so the student knows what to change.
+function zeroNotesReason(events, wanted) {
+  const voiced = events.filter((e) => e.hz != null);
+  if (voiced.length < 5) {
+    return 'I could not hear a clear flute note in that recording. Hold the flute closer to the computer and blow one steady note, then record again.';
+  }
+  const counts = new Map();
+  for (const e of voiced) {
+    const name = heardName(e.hz) ?? midiName(hzToMidi(e.hz));
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const [mostly] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return `I heard mostly ${mostly}, but the note to play is ${noteName(wanted)}. Copy the holes in the picture exactly. If they already match, teach your flute this note on the Teach tab.`;
+}
+
+// ---------- play the song (a whole run-through, judged note by note) ----------
+
+const BEST_KEY = 'flute-coach:best';
+const VERDICT_LABEL = { right: 'right', flat: 'flat', sharp: 'sharp', low: 'too low', high: 'too high', missed: 'missed' };
+
+/** Every pitch this flute can play, so a judge can tell "out of tune" from "a different note". */
+function flutePitches() {
+  const flute = selectedFlute();
+  return flute ? flute.fingerings.map((f) => fingeringHz(flute, f)) : [];
+}
+
+function startPerformance() {
+  if (!app.fit?.ok) return;
+  if (app.mic.state !== 'on') {
+    toast('Play the song needs the microphone to be listening.');
+    return;
+  }
+  stopPlayback();
+  stopPlayAlong();
+  app.perf = { state: createPerformance(app.fit.notes, flutePitches()), seg: createSegmenter() };
+  app.verdicts = app.perf.state.verdicts;
+  app.lesson = jumpTo(app.lesson, 0);
+  renderPerformButton();
+  renderStage();
+  renderSheetState();
+  paintVerdicts();
+  showHint('Play the whole song. Each note lights up as you play it. Keep going if you slip.', 'info');
+}
+
+function onPerformancePitch(event) {
+  const perf = app.perf;
+  const out = segmentFeed(perf.seg, event);
+  perf.seg = out.state;
+  for (const played of out.notes) applyPlayed(played);
+  renderHearing(event);
+}
+
+function applyPlayed(played) {
+  const perf = app.perf;
+  const before = perf.state.index;
+  perf.state = performanceFeed(perf.state, played);
+  if (perf.state.index === before) return; // an extra repeat, ignored
+  app.verdicts = perf.state.verdicts;
+  paintVerdicts();
+  if (perf.state.done) {
+    endPerformance();
+    return;
+  }
+  app.lesson = jumpTo(app.lesson, perf.state.index);
+  renderStage();
+  renderSheetState();
+  showVerdictHint(perf.state.verdicts[perf.state.index - 1], app.fit.notes[perf.state.index - 1]);
+}
+
+function showVerdictHint(v, note) {
+  const name = note.lyric ? `"${note.lyric}"` : noteLetter(note);
+  const texts = {
+    right: [`${name}: right!`, 'good'],
+    flat: [`${name}: a little flat (too low). Blow a touch harder.`, 'bad'],
+    sharp: [`${name}: a little sharp (too high). Blow a touch softer.`, 'sharp'],
+    low: [`${name}: too low. You played ${v.heard}, the note was ${noteLetter(note)}.`, 'bad'],
+    high: [`${name}: too high. You played ${v.heard}, the note was ${noteLetter(note)}.`, 'sharp'],
+    missed: [`Missed ${name}. Keep going.`, 'info'],
+  };
+  showHint(...texts[v.kind]);
+}
+
+/** Finish button: judge the note still sounding, mark the rest missed. */
+function finishPerformanceNow() {
+  const perf = app.perf;
+  if (!perf) return;
+  const out = segmentFlush(perf.seg, performance.now());
+  for (const played of out.notes) perf.state = performanceFeed(perf.state, played);
+  endPerformance();
+}
+
+function endPerformance() {
+  const state = finishPerformance(app.perf.state);
+  app.perf = null;
+  app.verdicts = state.verdicts;
+  const score = scorePerformance(state);
+  const best = saveBest(app.pieceId, score);
+  renderPerformButton();
+  paintVerdicts();
+  renderBest();
+  renderScoreCard(score, app.fit.notes, { title: 'You played the song', best });
+}
+
+function stopPerformance() {
+  if (!app.perf) return;
+  app.perf = null;
+  renderPerformButton();
+}
+
+function renderPerformButton() {
+  const btn = $('perform-btn');
+  if (btn) btn.textContent = app.perf ? 'Finish' : 'Play the song';
+}
+
+/** Colour every note on the sheet with its verdict, with a word for colour-blind students. */
+function paintVerdicts() {
+  document.querySelectorAll('.syl').forEach((node) => {
+    const v = app.verdicts?.[Number(node.dataset.index)];
+    const label = node.querySelector('.syl-verdict');
+    if (v) node.dataset.verdict = v.kind;
+    else delete node.dataset.verdict;
+    if (label) label.textContent = v ? VERDICT_LABEL[v.kind] : '';
+    const note = app.fit?.notes[Number(node.dataset.index)];
+    if (note) {
+      const played = v?.heard && v.kind !== 'right' ? ` You played ${v.heard}.` : '';
+      node.title = `${noteLetter(note)} (${noteName(note)}): ${holesText(note.fingering.holes)}.${played}`;
+    }
+  });
+}
+
+/**
+ * @param notes the notes the score covers; score.problems index into them
+ * @param options { title, best (a new best score?), note (extra advice) }
+ */
+function renderScoreCard(score, notes, { title, best = false, note = '' }) {
+  // Park the practise lesson at the end so live playing doesn't replace the card.
+  app.lesson = jumpTo(app.lesson, app.lesson.notes.length);
+  const problems = score.problems.map((i) => notes[i]);
+  const words = problems.slice(0, 8).map((n) => (n.lyric ? `"${n.lyric}"` : noteLetter(n))).join(', ');
+  $('stage').replaceChildren(
+    el('div', { class: 'score-card' },
+      el('p', { class: 'score-sub', text: title }),
+      el('p', { class: 'score-big', text: `${score.right} / ${score.total}` }),
+      el('p', { text: `You got ${score.right} out of ${score.total} notes right.${best ? ' Your best yet!' : ''}` }),
+      el('ul', { class: 'score-counts' },
+        el('li', { class: 'c-right', text: `${score.right} right` }),
+        score.low ? el('li', { class: 'c-flat', text: `${score.low} too low` }) : null,
+        score.high ? el('li', { class: 'c-sharp', text: `${score.high} too high` }) : null,
+        score.missed ? el('li', { class: 'c-missed', text: `${score.missed} missed` }) : null),
+      note ? el('p', { class: 'notice', text: note }) : null,
+      problems.length ? el('p', { class: 'score-sub', text: `Practise: ${words}${problems.length > 8 ? '…' : ''}` }) : null,
+      el('div', { class: 'row' },
+        problems.length
+          ? el('button', { class: 'btn', onclick: () => practiseFrom(problems[0].index), text: 'Practise these notes' })
+          : null,
+        el('button', { class: 'btn primary', onclick: startPerformance, text: 'Play again' }))),
+  );
+}
+
+function practiseFrom(index) {
+  app.lesson = jumpTo(app.lesson, index);
+  renderStage();
+  renderSheetState();
+}
+
+function loadBest() {
+  try {
+    return JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remember the best score per song; returns true for a new best. */
+function saveBest(pieceId, score) {
+  const all = loadBest();
+  const old = all[pieceId];
+  if (old && old.total === score.total && old.right >= score.right) return false;
+  try {
+    localStorage.setItem(BEST_KEY, JSON.stringify({ ...all, [pieceId]: { right: score.right, total: score.total } }));
+  } catch {
+    // storage blocked: best scores just aren't remembered
+  }
+  return score.right > 0;
+}
+
+function renderBest() {
+  const line = $('best-score');
+  const best = loadBest()[app.pieceId];
+  line.hidden = !best;
+  line.textContent = best ? `Your best for this song: ${best.right} / ${best.total}` : '';
+}
+
+// ---------- recorder ----------
+
+async function toggleRecording() {
+  const rec = app.rec;
+  if (rec.state === 'recording') {
+    clearInterval(rec.timer);
+    const blob = await rec.handle.stop();
+    if (rec.url) URL.revokeObjectURL(rec.url);
+    app.rec = { ...rec, state: 'recorded', handle: null, blob, url: URL.createObjectURL(blob), timer: 0 };
+    renderRecorder();
+    return;
+  }
+  stopPlayback();
+  stopPlayAlong();
+  stopPerformance();
+  try {
+    const handle = await startRecording();
+    app.rec = {
+      ...rec,
+      state: 'recording',
+      handle,
+      startIndex: app.lesson?.index ?? 0,
+      startedAt: performance.now(),
+      timer: setInterval(renderRecorder, 500),
+    };
+  } catch {
+    toast('The app cannot use the microphone here. Use "Upload a recording" under More instead.');
+  }
+  renderRecorder();
+}
+
+function discardRecording() {
+  if (app.rec.url) URL.revokeObjectURL(app.rec.url);
+  app.rec = { ...app.rec, state: 'idle', blob: null, url: '' };
+  renderRecorder();
+}
+
+function renderRecorder() {
+  const box = $('recorder');
+  if (!box) return;
+  const rec = app.rec;
+  if (rec.state === 'recording') {
+    const secs = Math.floor((performance.now() - rec.startedAt) / 1000);
+    const time = `Recording ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    const label = box.querySelector('#rec-time');
+    if (label) {
+      label.textContent = time;
+      return;
+    }
+    box.replaceChildren(
+      el('button', { class: 'btn rec-btn recording', id: 'rec-btn', onclick: toggleRecording, text: 'Stop' }),
+      el('span', { class: 'rec-time', id: 'rec-time', 'aria-live': 'polite', text: time }),
+    );
+    return;
+  }
+  if (rec.state === 'recorded') {
+    box.replaceChildren(
+      el('audio', { controls: true, src: rec.url, class: 'rec-audio' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', onclick: () => checkRecording(rec.blob, rec.startIndex), text: 'Check this recording' }),
+        el('button', { class: 'btn', onclick: () => { discardRecording(); toggleRecording(); }, text: 'Record again' }),
+        el('button', { class: 'btn quiet', onclick: discardRecording, text: 'Delete' })),
+    );
+    return;
+  }
+  box.replaceChildren(el('button', { class: 'btn rec-btn', id: 'rec-btn', onclick: toggleRecording, text: 'Record yourself' }));
+}
+
+// ---------- play along ----------
+
+function startPlayAlong() {
+  if (!app.lesson) return;
+  if (app.mic.state !== 'on') {
+    toast('Play along needs the microphone to be listening.');
+    return;
+  }
+  stopPlayback();
+  stopPlayAlong();
+  stopPerformance();
+  const beatMs = 60000 / app.bpm;
+  const first = currentNote(app.lesson) ?? app.fit.notes[0];
+  const countIn = 4;
+  const startAt = performance.now() + countIn * beatMs;
+  let t = startAt;
+  const windows = app.fit.notes
+    .filter((n) => n.index >= first.index)
+    .map((note) => {
+      const w = { note, start: t, end: t + note.beats * beatMs };
+      t = w.end;
+      return w;
+    });
+  for (let i = 0; i < countIn; i++) setTimeout(() => app.playAlong && playTone(i === 0 ? 1320 : 990, 0.05), i * beatMs);
+  app.playAlong = { windows, current: -1, engine: null, heard: [], verdicts: [], rafId: 0, startAt };
+  app.verdicts = app.fit.notes.map(() => null);
+  paintVerdicts();
+  $('playalong-btn').textContent = 'Stop playing along';
+  tickPlayAlong();
+}
+
+function tickPlayAlong() {
+  const pa = app.playAlong;
+  if (!pa) return;
+  const now = performance.now();
+  if (now < pa.startAt) showHint(`Get ready… ${Math.ceil((pa.startAt - now) / (60000 / app.bpm))}`, 'info');
+  const index = pa.windows.findIndex((w) => now >= w.start && now < w.end);
+  if (index !== pa.current) {
+    finishWindow(pa);
+    if (index === -1 && now >= pa.windows.at(-1).end) {
+      const notes = pa.windows.map((w) => w.note);
+      stopPlayAlong();
+      renderScoreCard(scorePerformance({ notes, verdicts: pa.verdicts }), notes, { title: 'Playing along with the beat' });
+      return;
+    }
+    if (index >= 0) {
+      const w = pa.windows[index];
+      pa.heard = [];
+      pa.engine = createLesson([w.note], { holdMs: Math.min(200, (w.end - w.start) * 0.4) });
+      app.lesson = jumpTo(app.lesson, w.note.index);
+      renderStage();
+      renderSheetState();
+      showHint('', 'info');
+    }
+    pa.current = index;
+  }
+  pa.rafId = requestAnimationFrame(tickPlayAlong);
+}
+
+// A beat window closes: right if the note was held in time, otherwise judge
+// the middle of what was heard in it (or missed if nothing was).
+function finishWindow(pa) {
+  if (pa.current < 0) return;
+  const w = pa.windows[pa.current];
+  let verdict;
+  if (pa.engine?.done) verdict = { kind: 'right', cents: 0, heard: noteLetter(w.note) };
+  else if (pa.heard.length >= 5) {
+    const sorted = [...pa.heard].sort((a, b) => a - b);
+    verdict = judgeNote(sorted[sorted.length >> 1], w.note, flutePitches());
+    if (verdict.kind === 'right') verdict = { ...verdict, kind: 'missed' }; // in tune but never held long enough
+  } else verdict = { kind: 'missed', cents: null, heard: null };
+  pa.verdicts[pa.current] = verdict;
+  app.verdicts[w.note.index] = verdict;
+  paintVerdicts();
+}
+
+function onPlayAlongPitch(event) {
+  const pa = app.playAlong;
+  if (pa?.engine && event.hz != null) pa.heard.push(event.hz);
+  if (pa?.engine && !pa.engine.done) {
+    pa.engine = feed(pa.engine, event);
+    renderMeter($('learn-meter'), pa.engine.lastCents, toleranceOf(pa.engine));
+  }
+  renderHearing(event);
+}
+
+function stopPlayAlong() {
+  if (!app.playAlong) return;
+  cancelAnimationFrame(app.playAlong.rafId);
+  app.playAlong = null;
+  const btn = $('playalong-btn');
+  if (btn) btn.textContent = 'Play along with a beat';
+}
+
+// ---------- microphone (on by default) ----------
+
+async function startMic() {
+  app.mic = { state: 'starting', listener: null, error: '' };
+  renderMic();
+  let audioState = 'running';
+  try {
+    const listener = await startListening(onPitch, (state) => {
+      audioState = state;
+      if (!app.mic.listener || app.mic.listener !== listener) return;
+      if (state === 'ended') {
+        // The phone switched the microphone off (e.g. the app went to the
+        // background): ask for it again.
+        listener.stop();
+        startMic();
+        return;
+      }
+      app.mic.state = state === 'running' ? 'on' : 'waiting';
+      renderMic();
+    });
+    app.mic = { state: audioState === 'running' ? 'on' : 'waiting', listener, error: '' };
+  } catch (err) {
+    const blocked = err?.name === 'NotAllowedError' || err?.name === 'SecurityError' || err?.message === 'no-microphone-api';
+    app.mic = {
+      state: 'blocked',
+      listener: null,
+      error: blocked
+        ? 'The microphone is blocked. Allow it for this page in your browser (on a computer: the lock or camera icon in the address bar; on an iPhone: the aA button, then Website Settings, then Microphone; on Android: the icon left of the address, then Permissions), then press Try again.'
+        : 'No microphone found. Plug one in, then press Try again.',
+    };
+  }
+  renderMic();
+  if (app.tab === 'play') renderStage();
+}
+
+// stateAtPress: the state when the button was pressed. Pressing also wakes
+// held-back audio, which can flip "waiting" to "on" before the click lands.
+function toggleMic(stateAtPress = app.mic.state) {
+  if (stateAtPress === 'waiting' && app.mic.listener) {
+    app.mic.listener.resume();
+    return;
+  }
+  if (app.mic.state === 'on' || app.mic.state === 'waiting') {
+    app.mic.listener?.stop();
+    app.mic = { state: 'paused', listener: null, error: '' };
+    stopPlayAlong();
+    stopPerformance();
+    renderMic();
+    return;
+  }
+  startMic();
+}
+
+function onPitch(event) {
+  if (event.time < app.mutedUntil || app.rec.state === 'recording') return;
+  if (app.tab === 'play') {
+    if (app.perf) onPerformancePitch(event);
+    else if (app.playAlong) onPlayAlongPitch(event);
+    else onLessonPitch(event);
+  } else if (app.tab === 'teach') {
+    onTeachPitch(event);
+  }
+}
+
+// Keep a phone's screen awake while the app listens: the student's hands are
+// on the flute, not the screen. Browsers drop the lock when the page is
+// hidden, so it is asked for again on return (see wire()).
+let wakeLock = null;
+let wakeLockAsking = false;
+async function syncWakeLock() {
+  const want = app.mic.state === 'on' && document.visibilityState === 'visible';
+  if (want && !wakeLock && !wakeLockAsking && navigator.wakeLock) {
+    wakeLockAsking = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => wakeLock === lock && (wakeLock = null));
+      wakeLock = lock;
+      if (app.mic.state !== 'on') syncWakeLock(); // paused while we were asking
+    } catch {
+      // Not allowed here (battery saver, old browser): the screen may dim.
+    } finally {
+      wakeLockAsking = false;
+    }
+  } else if (!want && wakeLock) {
+    const lock = wakeLock;
+    wakeLock = null;
+    lock.release().catch(() => {});
+  }
+}
+
+function renderMic() {
+  syncWakeLock();
+  const btn = $('mic-btn');
+  const labels = { starting: 'Starting microphone…', on: 'Listening', waiting: 'Tap to start listening', paused: 'Paused: tap to listen', blocked: 'Try again' };
+  btn.textContent = labels[app.mic.state];
+  btn.dataset.state = app.mic.state;
+  btn.setAttribute('aria-pressed', String(app.mic.state === 'on'));
+  const banner = $('mic-banner');
+  banner.hidden = app.mic.state !== 'blocked';
+  banner.textContent = app.mic.error;
+}
+
+// ---------- teach my flute ----------
+
+function resetTeach(holes = null) {
+  const flute = selectedFlute();
+  const suggestion = flute && (holes ?? nextUntaught(flute)?.holes);
+  app.teach = {
+    holes: [...(suggestion ?? app.teach.holes)],
+    overblow: holes ? app.teach.overblow : false,
+    capture: createCapture(),
+    result: null,
+  };
+}
+
+function nextUntaught(flute) {
+  const ids = new Set(STANDARD_FINGERINGS.filter((f) => !f.overblow).map((f) => f.id));
+  return flute.fingerings.find((f) => ids.has(f.id) && !f.hz) ?? null;
+}
+
+function toggleHole(i) {
+  const holes = [...app.teach.holes];
+  holes[i] = holes[i] ? 0 : 1;
+  resetTeach(holes);
+  renderTeach();
+}
+
+function onTeachPitch(event) {
+  const t = app.teach;
+  if (t.result || !selectedFlute()) return;
+  const { capture, progress, hz } = captureFeed(t.capture, event);
+  t.capture = capture;
+  $('teach-ring')?.style.setProperty('--p', String(progress));
+  const heard = $('teach-heard');
+  if (heard) heard.textContent = event.hz ? `Hearing ${midiName(hzToMidi(event.hz))}… keep holding` : listeningPrompt();
+  if (hz) learnNote(hz);
+}
+
+function listeningPrompt() {
+  return app.mic.state === 'on' ? 'Play and hold the note for about a second.' : 'Waiting for the microphone…';
+}
+
+async function learnNote(hz) {
+  const t = app.teach;
+  const flute = teachFingering(selectedFlute(), t.holes, hz, { overblow: t.overblow });
+  t.result = { hz, holes: [...t.holes] };
+  playTone(1568, 0.06);
+  await saveFlute(flute);
+  refitLesson(true);
+  renderTeach();
+}
+
+async function forget(fingeringId) {
+  await saveFlute(forgetFingering(selectedFlute(), fingeringId));
+  refitLesson(true);
+  renderTeach();
+}
+
+function hearFingering(fingering) {
+  const hz = fingeringHz(selectedFlute(), fingering);
+  playTone(hz, 0.8);
+  muteFor(0.8);
+}
+
+function fingeringLabel(flute, fingering) {
+  const doReMi = solfege(fingering.step);
+  return doReMi ? `${fingeringNoteName(flute, fingering)} (${doReMi})` : fingeringNoteName(flute, fingering);
+}
+
+function renderTeach() {
+  const flute = selectedFlute();
+  $('teach-empty').hidden = Boolean(flute);
+  $('teach-body').hidden = !flute;
+  if (!flute) return;
+  const t = app.teach;
+
+  const picture = el('div', { class: 'picture teach-picture' });
+  picture.innerHTML = fluteSvg(t.holes, { overblow: t.overblow, label: 'Holes you are covering' });
+  picture.querySelectorAll('[data-hole]').forEach((c) => c.addEventListener('click', () => toggleHole(Number(c.dataset.hole))));
+
+  const holeButtons = el('div', { class: 'hole-buttons', role: 'group', 'aria-label': 'Holes you are covering' },
+    ...t.holes.map((h, i) => el('button', {
+      class: 'hole-btn', 'aria-pressed': String(Boolean(h)), onclick: () => toggleHole(i),
+      text: `${i + 1}: ${h ? 'covered' : 'open'}`,
+    })));
+
+  const known = findFingering(flute, t.holes, t.overblow);
+  const status = t.result
+    ? el('div', { class: 'teach-result' },
+      el('p', { class: 'cal-result', text: `Learned: ${holesText(t.result.holes)} makes ${midiName(hzToMidi(t.result.hz))}.` }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', onclick: () => { resetTeach(); renderTeach(); }, text: nextUntaught(flute) ? 'Teach the next note' : 'Teach another note' }),
+        el('button', { class: 'btn', onclick: () => { resetTeach(t.holes); renderTeach(); }, text: 'Teach this one again' })))
+    : el('div', { class: 'cal-live' },
+      el('div', { class: 'ring', id: 'teach-ring', 'aria-hidden': 'true' }),
+      el('p', { id: 'teach-heard', 'aria-live': 'polite', text: listeningPrompt() }));
+
+  $('teach-card').replaceChildren(...[
+    el('h2', { text: `Teach ${flute.name} a note` }),
+    el('ol', { class: 'steps' },
+      el('li', { text: 'Tap the holes on the picture so it matches your fingers. Blue means covered, black means open.' }),
+      el('li', { text: 'Play that note and hold it steady.' }),
+      el('li', { text: 'The app learns which note those holes make on this flute.' })),
+    picture,
+    holeButtons,
+    el('label', { class: 'check' },
+      el('input', { type: 'checkbox', id: 'teach-overblow', checked: t.overblow,
+        onchange: (e) => { app.teach.overblow = e.target.checked; resetTeach(app.teach.holes); renderTeach(); } }),
+      el('span', { text: 'I am blowing harder for a high note' })),
+    known?.hz && !t.result ? el('p', { class: 'muted', text: `Already learned: ${fingeringLabel(flute, known)}. Play it to teach it again.` }) : null,
+    status,
+  ].filter(Boolean));
+
+  $('known-title').textContent = `What ${flute.name} knows`;
+  $('known-list').replaceChildren(...fingeringsByPitch(flute).map((f) => {
+    const mini = el('div', { class: 'mini' });
+    mini.innerHTML = fluteSvg(f.holes, { compact: true, overblow: f.overblow, label: fingeringLabel(flute, f) });
+    const added = !STANDARD_FINGERINGS.some((s) => s.id === f.id);
+    return el('li', { class: 'known-row' },
+      mini,
+      el('div', { class: 'known-name' },
+        el('strong', { text: fingeringLabel(flute, f) }),
+        el('span', { class: 'badge', 'data-learned': String(Boolean(f.hz)), text: f.hz ? 'learned by ear' : 'standard guess' })),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn small', onclick: () => hearFingering(f), text: 'Hear' }),
+        el('button', { class: 'btn small', onclick: () => { resetTeach(f.holes); app.teach.overblow = f.overblow; renderTeach(); window.scrollTo({ top: 0, behavior: 'smooth' }); }, text: 'Teach' }),
+        f.hz || added ? el('button', { class: 'btn small quiet', onclick: () => forget(f.id), text: 'Forget' }) : null));
+  }));
+
+  renderFluteSettings(flute);
+}
+
+function renderFluteSettings(flute) {
+  const confirming = app.pendingDelete === flute.id;
+  $('flute-settings').replaceChildren(
+    el('div', { class: 'card-row' },
+      el('label', { class: 'field' }, el('span', { text: 'Name' }),
+        el('input', { id: `name-${flute.id}`, value: flute.name, maxlength: '40',
+          onchange: async (e) => { await saveFlute(renameFlute(flute, e.target.value)); renderFluteChips(); renderTeach(); } })),
+      el('label', { class: 'field' }, el('span', { text: 'Note with all holes covered' }),
+        el('select', { id: `key-${flute.id}`,
+          onchange: async (e) => { await saveFlute(setHomeNote(flute, Number(e.target.value))); refitLesson(true); renderTeach(); } },
+        ...homeNoteChoices(flute.homeMidi).map((m) => el('option', { value: String(m), selected: m === flute.homeMidi, text: midiName(m) }))))),
+    el('div', { class: 'card-actions' },
+      confirming
+        ? el('span', { class: 'confirm' },
+          el('span', { text: `Delete ${flute.name} and everything it learned?` }),
+          el('button', { class: 'btn danger', onclick: () => deleteFlute(flute.id), text: 'Delete' }),
+          el('button', { class: 'btn', onclick: () => { app.pendingDelete = null; renderTeach(); }, text: 'Keep' }))
+        : el('button', { class: 'btn quiet', onclick: () => { app.pendingDelete = flute.id; renderTeach(); }, text: `Delete ${flute.name}` })),
+  );
+}
+
+function homeNoteChoices(current) {
+  return HOME_NOTE_CHOICES.includes(current) ? HOME_NOTE_CHOICES : [...HOME_NOTE_CHOICES, current].sort((a, b) => a - b);
+}
+
+/** "Mi, Fa" for the song steps a flute is missing. */
+function missingNames(fit) {
+  return [...new Set(fit.missingSteps.map((step) => STEP_NAMES[mod12(step)]))].join(', ');
+}
+
+// ---------- add a song ----------
+
+function songPreview() {
+  const result = parseSong($('song-notes').value, $('song-lyrics').value);
+  const out = $('song-preview');
+  const save = $('song-save');
+  if (!$('song-notes').value.trim()) {
+    out.textContent = '';
+    save.disabled = true;
+    return;
+  }
+  if (!result.ok) {
+    out.textContent = result.errors.join(' ');
+    out.dataset.kind = 'warn';
+    save.disabled = true;
+    return;
+  }
+  const flute = selectedFlute();
+  const fit = flute ? fitSong({ notes: result.notes }, flute) : null;
+  const names = fit?.ok ? [...new Set(fit.notes.map((n) => noteName(n)))].join(', ') : '';
+  out.textContent = !flute
+    ? `${result.notes.length} notes.`
+    : fit.ok
+      ? `${result.notes.length} notes. ${flute.name} can play it, using ${names}.`
+      : `${result.notes.length} notes. ${flute.name} cannot play ${missingNames(fit)} yet. Teach it those notes, then try again.`;
+  out.dataset.kind = !flute || fit.ok ? 'good' : 'warn';
+  save.disabled = false;
+}
+
+async function submitSong(e) {
+  e.preventDefault();
+  const notesText = $('song-notes').value;
+  if (!parseSong(notesText).ok) return;
+  const record = {
+    id: newSongId(),
+    title: $('song-title').value.trim() || 'My song',
+    notesText,
+    lyricsText: $('song-lyrics').value,
+    updatedAt: Date.now(),
+  };
+  await saveSong(record);
+  $('song-form').reset();
+  songPreview();
+  toast(`Saved "${record.title}".`);
+  app.tab = 'play';
+  selectPiece(record.id);
+  renderTabs();
+}
+
+function renderSongs() {
+  const list = $('song-list');
+  if (app.songs.length === 0) {
+    list.replaceChildren(el('li', { class: 'muted', text: 'No songs added yet.' }));
+    return;
+  }
+  list.replaceChildren(...app.songs.map((record) => {
+    const piece = songFromRecord(record);
+    const confirming = app.pendingDelete === record.id;
+    return el('li', { class: 'song-row' },
+      el('div', { class: 'known-name' },
+        el('strong', { text: record.title }),
+        el('span', { class: 'muted', text: piece ? `${piece.notes.length} notes` : 'Has notes the app cannot read' })),
+      el('div', { class: 'row' },
+        piece ? el('button', { class: 'btn small primary', onclick: () => { app.tab = 'play'; renderTabs(); selectPiece(record.id); }, text: 'Play' }) : null,
+        confirming
+          ? el('span', { class: 'confirm' },
+            el('button', { class: 'btn small danger', onclick: () => deleteSong(record.id), text: 'Delete' }),
+            el('button', { class: 'btn small', onclick: () => { app.pendingDelete = null; renderSongs(); }, text: 'Keep' }))
+          : el('button', { class: 'btn small quiet', onclick: () => { app.pendingDelete = record.id; renderSongs(); }, text: 'Delete' })));
+  }));
+}
+
+// ---------- play screen ----------
+
+function renderAll() {
+  renderFluteChips();
+  renderMic();
+  renderTabs();
+  renderPlay();
+  renderTeach();
+  renderSongs();
+  songPreview();
+}
+
+function renderFluteChips() {
+  $('flute-chips').replaceChildren(
+    ...app.flutes.map((f) =>
+      el('button', { class: `chip flute-${f.color}`, 'aria-pressed': String(f.id === app.fluteId), onclick: () => selectFlute(f.id) },
+        el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: f.name }))),
+  );
+  $('storage-note').textContent = app.store?.label ?? '';
+}
+
+function renderTabs() {
+  for (const tab of TABS) {
+    $(`tab-${tab}`).setAttribute('aria-selected', String(app.tab === tab));
+    $(`panel-${tab}`).hidden = app.tab !== tab;
+  }
+}
+
+function renderPlay() {
+  const flute = selectedFlute();
+  $('play-empty').hidden = Boolean(flute);
+  $('play-body').hidden = !flute;
+  if (!flute) return;
+
+  const piece = currentPiece();
+  const custom = app.songs.map(songFromRecord).filter(Boolean);
+  $('song-select').replaceChildren(...[
+    ...PIECES.map((p) => el('option', { value: p.id, selected: p.id === piece.id, text: p.title })),
+    custom.length
+      ? el('optgroup', { label: 'Your songs' }, ...custom.map((p) => el('option', { value: p.id, selected: p.id === piece.id, text: p.title })))
+      : null,
+  ].filter(Boolean));
+  $('bpm').value = String(app.bpm);
+  $('bpm-out').textContent = `${app.bpm} beats a minute`;
+  $('sheet-credit').textContent = [piece.credit, 'Tap any word to practise from there.'].filter(Boolean).join(' · ');
+  renderSheet();
+  renderStage();
+  renderRecorder();
+  renderPerformButton();
+  renderBest();
+}
+
+function renderStage() {
+  const stage = $('stage');
+  if (!app.fit) return;
+  if (!app.fit.ok) {
+    stage.replaceChildren(
+      el('p', { class: 'notice', text: `This song needs ${missingNames(app.fit)}, and ${selectedFlute().name} cannot play ${app.fit.missingSteps.length === 1 ? 'that note' : 'those notes'} yet.` }),
+      el('button', { class: 'btn primary', onclick: () => { app.tab = 'teach'; renderTabs(); renderTeach(); }, text: 'Teach my flute more notes' }),
+    );
+    return;
+  }
+  const s = app.lesson;
+  if (s.done) {
+    stage.replaceChildren(
+      el('div', { class: 'done' },
+        el('p', { class: 'done-title', text: 'You played the whole song!' }),
+        el('p', { text: s.mistakes ? `${s.mistakes} slip${s.mistakes === 1 ? '' : 's'} along the way. Play it again to make it smoother.` : 'Not a single slip.' }),
+        el('button', { class: 'btn primary', onclick: restartLesson, text: 'Play again' })),
+    );
+    return;
+  }
+  const note = currentNote(s);
+  const prev = s.notes[s.index - 1];
+  const next = s.notes[s.index + 1];
+  const picture = el('div', { class: 'picture' });
+  picture.innerHTML = fluteSvg(note.fingering.holes, { previous: prev?.fingering.holes, overblow: note.fingering.overblow });
+
+  const nextBox = el('div', { class: 'next' });
+  if (next) {
+    const mini = el('div', { class: 'mini' });
+    mini.innerHTML = fluteSvg(next.fingering.holes, { compact: true, label: 'Next fingering' });
+    nextBox.append(el('span', { class: 'label', text: 'Next' }), el('span', { class: 'next-name', text: noteLetter(next) }), mini);
+  }
+
+  stage.replaceChildren(
+    el('div', { class: 'stage-head' },
+      el('div', { class: 'note-name', text: noteLetter(note) }),
+      el('div', { class: 'note-meta' },
+        note.lyric ? el('span', { class: 'lyric', text: `“${note.lyric}”` }) : null,
+        el('span', { class: 'beats', text: [solfege(note.step), `${note.beats} beat${note.beats === 1 ? '' : 's'}`, midiName(hzToMidi(note.targetHz))].filter(Boolean).join(' · ') })),
+      el('button', { class: 'btn', onclick: hearCurrent, text: 'Hear it' })),
+    picture,
+    currentStaffRow(note),
+    el('div', { class: 'stage-foot' },
+      el('div', { class: 'meter-wrap' },
+        el('div', { class: 'meter', id: 'learn-meter', role: 'meter', 'aria-label': 'How close you are to the note' },
+          el('div', { class: 'zone' }), el('div', { class: 'centre' }), el('div', { class: 'needle', hidden: true })),
+        el('div', { class: 'meter-labels', 'aria-hidden': 'true' },
+          el('span', { text: 'low' }), el('span', { text: 'on the note' }), el('span', { text: 'high' })),
+        el('p', { class: 'hearing', id: 'hear-now', 'aria-live': 'off', text: 'I hear: nothing yet.' })),
+      nextBox),
+    el('p', { class: 'hint', id: 'learn-hint', 'aria-live': 'polite', 'data-kind': 'info', text: listeningText() }),
+  );
+  const zone = stage.querySelector('.zone');
+  const tol = toleranceOf(s) / METER_RANGE_CENTS;
+  zone.style.left = `${50 - tol * 50}%`;
+  zone.style.width = `${tol * 100}%`;
+  renderSheetState();
+  paintVerdicts();
+}
+
+// The row of music holding the current note, shown under the flute so the
+// fingers and the notes are on screen together.
+function currentStaffRow(note) {
+  const box = el('div', { class: 'staff-box stage-staff' });
+  const width = Math.max(280, ($('stage')?.clientWidth || 640) - 44);
+  const row = layoutRows(app.staff, width).find((r) => r.some((p) => p.note.index === note.index));
+  if (row) box.innerHTML = staffRowSvg(app.staff, row, { label: 'Music for this part of the song' });
+  return box;
+}
+
+function staffWidth(node, fallback = 640) {
+  return Math.max(280, (node?.clientWidth || fallback) - 8);
+}
+
+function renderMeter(meter, cents, tolerance) {
+  if (!meter) return;
+  const needle = meter.querySelector('.needle');
+  if (cents == null) {
+    needle.hidden = true;
+    return;
+  }
+  const clamped = Math.max(-METER_RANGE_CENTS, Math.min(METER_RANGE_CENTS, cents));
+  needle.hidden = false;
+  needle.style.left = `${50 + (clamped / METER_RANGE_CENTS) * 50}%`;
+  needle.dataset.ok = String(Math.abs(cents) <= tolerance);
+}
+
+function renderSheet() {
+  const sheet = $('sheet');
+  if (!app.fit?.ok) {
+    sheet.replaceChildren();
+    return;
+  }
+  const rows = layoutRows(app.staff, staffWidth(sheet));
+  sheet.innerHTML = rows.map((row, i) => `<div class="staff-box">${staffRowSvg(app.staff, row, { label: `Music, part ${i + 1}` })}</div>`).join('');
+  renderSheetState();
+  paintVerdicts();
+}
+
+function onStaffTap(e) {
+  const node = e.target.closest?.('.syl');
+  if (!node || !app.lesson) return;
+  if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  stopPlayAlong();
+  stopPerformance();
+  app.lesson = jumpTo(app.lesson, Number(node.dataset.index));
+  renderStage();
+}
+
+function renderSheetState() {
+  const index = app.lesson?.index ?? 0;
+  document.querySelectorAll('.syl').forEach((node) => {
+    const i = Number(node.dataset.index);
+    node.classList.toggle('done', i < index);
+    node.classList.toggle('current', i === index);
+    if (i === index) node.setAttribute('aria-current', 'step');
+    else node.removeAttribute('aria-current');
+  });
+}
+
+// ---------- wiring ----------
+
+function showTab(tab) {
+  app.tab = tab;
+  if (tab !== 'play') {
+    stopPlayAlong();
+    stopPerformance();
+  }
+  if (tab === 'teach') resetTeach(app.teach.holes);
+  app.pendingDelete = null;
+  renderTabs();
+  if (tab === 'play') renderPlay();
+  if (tab === 'teach') renderTeach();
+  if (tab === 'songs') renderSongs();
+}
+
+function wire() {
+  let micStateAtPress = null;
+  const notePress = () => (micStateAtPress = app.mic.state);
+  $('mic-btn').addEventListener('pointerdown', notePress);
+  $('mic-btn').addEventListener('keydown', notePress);
+  $('mic-btn').addEventListener('click', () => {
+    toggleMic(micStateAtPress ?? app.mic.state);
+    micStateAtPress = null;
+  });
+  for (const tab of TABS) $(`tab-${tab}`).addEventListener('click', () => showTab(tab));
+  document.addEventListener('visibilitychange', syncWakeLock);
+  $('song-select').addEventListener('change', (e) => selectPiece(e.target.value));
+  $('bpm').addEventListener('input', (e) => {
+    app.bpm = Number(e.target.value);
+    $('bpm-out').textContent = `${app.bpm} beats a minute`;
+    savePrefs();
+  });
+  $('restart-btn').addEventListener('click', restartLesson);
+  for (const id of ['sheet', 'stage']) {
+    $(id).addEventListener('click', onStaffTap);
+    $(id).addEventListener('keydown', onStaffTap);
+  }
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => app.tab === 'play' && app.fit?.ok && (renderSheet(), app.lesson && !app.lesson.done && renderStage()), 200);
+  });
+  $('perform-btn').addEventListener('click', () => (app.perf ? finishPerformanceNow() : startPerformance()));
+  $('hear-line-btn').addEventListener('click', hearLine);
+  $('playalong-btn').addEventListener('click', () => (app.playAlong ? stopPlayAlong() : startPlayAlong()));
+  $('record-file').addEventListener('change', (e) => {
+    checkRecording(e.target.files[0]);
+    e.target.value = '';
+  });
+  for (const id of ['play-setup-btn', 'teach-setup-btn']) $(id).addEventListener('click', setUpTwoFlutes);
+  $('add-flute-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('new-flute-name');
+    const flute = await addFlute(input.value || `Flute ${app.flutes.length + 1}`);
+    input.value = '';
+    selectFlute(flute.id);
+  });
+  $('song-form').addEventListener('submit', submitSong);
+  $('song-form').addEventListener('input', songPreview);
+}
+
+async function init() {
+  wire();
+  startMic(); // the microphone is on from the start; no button needed
+  const prefs = loadPrefs();
+  app.bpm = Number(prefs.bpm) || app.bpm;
+  app.store = await openStore();
+  try {
+    [app.flutes, app.songs] = await Promise.all([app.store.flutes.list(), app.store.songs.list()]);
+  } catch {
+    toast('Could not load your flutes and songs. Reload the page to try again.');
+  }
+  app.pieceId = allPieces().some((p) => p.id === prefs.pieceId) ? prefs.pieceId : app.pieceId;
+  app.fluteId = app.flutes.some((f) => f.id === prefs.fluteId) ? prefs.fluteId : app.flutes[0]?.id ?? null;
+  resetTeach();
+  refitLesson();
+  document.body.dataset.ready = 'true';
+  renderAll();
+  songPreview();
+}
+
+init();
+
+</script>
+
+</body>
+</html>

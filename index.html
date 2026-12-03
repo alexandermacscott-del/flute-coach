@@ -1,0 +1,450 @@
+<title>Bamboo Flute Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  /* Layout: one column, the flute picture is the hero of every screen. */
+  :root {
+    --bg: #f3f6f0;
+    --surface: #ffffff;
+    --ink: #1d2a22;
+    --muted: #5b6a60;
+    --line: #d6ded2;
+    --bamboo: #d9bf7f;
+    --bamboo-edge: #a8873e;
+    --bamboo-node: #b39552;
+    --finger: #24372c;
+    --hole-covered: #3cc8ff; /* bright light blue: cover this hole */
+    --hole-open: #000000; /* black: leave this hole open */
+    --fire: #ff5a0a; /* fiery orange: the note to play now */
+    --accent: #2c6e5c;
+    --accent-ink: #ffffff;
+    --accent-soft: #dcebe5;
+    --good: #2f7d47;
+    --warn: #a35f00;
+    --bad: #b3261e;
+    --sharp: #0f7f86; /* turquoise: too high */
+    --good-soft: #e1f1e5; --bad-soft: #f8e1df; --sharp-soft: #dcf1f2; --missed-soft: #ececea;
+    --jade: #2c6e5c;
+    --clay: #b0583a;
+    --indigo: #3e4f9a;
+    --plum: #84407a;
+    --font-display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+    --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111713; --surface: #19211c; --ink: #e6ece6; --muted: #9aa79e; --line: #2c3730;
+      --bamboo: #a98f50; --bamboo-edge: #7d6630; --bamboo-node: #8a7238; --finger: #0b100d;
+      --accent: #6cc3a8; --accent-ink: #0d1a15; --accent-soft: #1f3a31;
+      --good: #6fcf8a; --warn: #f0b04a; --bad: #ff8a80; --sharp: #4fd3d9;
+      --good-soft: #1d3324; --bad-soft: #3d2120; --sharp-soft: #163538; --missed-soft: #262b28;
+      --jade: #6cc3a8; --clay: #e08a6b; --indigo: #8c9ef0; --plum: #d08ac6;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111713; --surface: #19211c; --ink: #e6ece6; --muted: #9aa79e; --line: #2c3730;
+    --bamboo: #a98f50; --bamboo-edge: #7d6630; --bamboo-node: #8a7238; --finger: #0b100d;
+    --accent: #6cc3a8; --accent-ink: #0d1a15; --accent-soft: #1f3a31;
+    --good: #6fcf8a; --warn: #f0b04a; --bad: #ff8a80; --sharp: #4fd3d9;
+    --good-soft: #1d3324; --bad-soft: #3d2120; --sharp-soft: #163538; --missed-soft: #262b28;
+    --jade: #6cc3a8; --clay: #e08a6b; --indigo: #8c9ef0; --plum: #d08ac6;
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 12px 40px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+  h1, h2, .note-name, .tuner-note, .done-title { font-family: var(--font-display); text-wrap: balance; }
+  h1 { font-size: 1.6rem; margin: 0; line-height: 1.1; }
+  h2 { font-size: 1.35rem; margin: 0; line-height: 1.2; }
+  p { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* ----- top bar ----- */
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; justify-content: space-between; }
+  .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .brand small { color: var(--muted); }
+  .flute-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .flute-pick .label { color: var(--muted); font-size: .9rem; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px;
+    border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer;
+  }
+  .chip .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--accent)); }
+  .chip[aria-pressed="true"] { border-color: var(--c, var(--accent)); box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)); font-weight: 700; }
+  .flute-jade { --c: var(--jade); } .flute-clay { --c: var(--clay); } .flute-indigo { --c: var(--indigo); } .flute-plum { --c: var(--plum); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 18px;
+    border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 700;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: 400; }
+  .btn.danger { border-color: var(--bad); color: var(--bad); }
+  #mic-btn[data-state="on"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  #mic-btn[data-state="on"]::before {
+    content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .banner { border: 1.5px solid var(--warn); color: var(--ink); background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+
+  /* ----- tabs ----- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1.5px solid var(--line); overflow-x: auto; }
+  .tab {
+    border: 0; background: none; padding: 10px 16px; min-height: 44px; cursor: pointer; color: var(--muted);
+    border-bottom: 3px solid transparent; margin-bottom: -1.5px; font-weight: 700; white-space: nowrap;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* ----- learn ----- */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+  .segmented { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+  .segmented label { position: relative; }
+  .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .segmented span { display: block; padding: 6px 14px; border-radius: 999px; font-weight: 700; color: var(--muted); }
+  .segmented input:checked + span { background: var(--accent-soft); color: var(--ink); }
+  .segmented input:focus-visible + span { outline: 3px solid var(--accent); }
+
+  .stage { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 14px; }
+  .stage-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .note-name { font-size: clamp(3rem, 12vw, 4.5rem); line-height: .9; font-weight: 700; color: var(--accent); min-width: 2.6ch; }
+  .note-meta { display: grid; flex: 1; min-width: 0; }
+  .lyric { font-size: 1.5rem; font-weight: 700; }
+  .beats { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+
+  .picture { width: 100%; overflow: hidden; }
+  svg.flute { width: 100%; height: auto; display: block; }
+  svg.flute .tube { fill: var(--bamboo); stroke: var(--bamboo-edge); stroke-width: 2; }
+  svg.flute .node { stroke: var(--bamboo-node); stroke-width: 4; }
+  svg.flute .mouth { fill: var(--finger); opacity: .55; }
+  svg.flute .hole { stroke: var(--finger); stroke-width: 3; }
+  svg.flute .hole.covered { fill: var(--hole-covered); }
+  svg.flute .hole.open { fill: var(--hole-open); }
+  svg.flute .hole.changed { stroke: var(--warn); stroke-width: 5; animation: blink 1s ease-in-out 3; }
+  @keyframes blink { 50% { stroke-opacity: .25; } }
+  svg.flute text { fill: var(--muted); font: 700 19px var(--font-body); text-anchor: middle; }
+  svg.flute .overblow { fill: var(--warn); }
+  svg.flute .bracket { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+
+  .stage-foot { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
+  .meter-wrap { min-width: 0; }
+  .meter { position: relative; height: 14px; border-radius: 999px; background: var(--line); }
+  .meter .zone { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); border-radius: 999px; }
+  .meter .centre { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--accent); transform: translateX(-1px); }
+  .meter .needle {
+    position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%);
+    background: var(--warn); border: 2px solid var(--surface); transition: left .08s linear;
+  }
+  .meter .needle[data-ok="true"] { background: var(--good); }
+  .meter-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+  .hearing { margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+  .hearing strong { color: var(--ink); }
+  .next { display: grid; grid-template-columns: auto auto; gap: 0 8px; align-items: center; color: var(--muted); }
+  .next .label { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  .next-name { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--ink); }
+  .next .mini { grid-column: 1 / -1; width: 150px; }
+  .hint { min-height: 1.5em; font-weight: 700; }
+  .hint[data-kind="good"] { color: var(--good); }
+  .hint[data-kind="warn"] { color: var(--warn); }
+  .hint[data-kind="info"] { color: var(--muted); font-weight: 400; }
+  .done { display: grid; gap: 10px; justify-items: start; padding: 12px 0; }
+  .done-title { font-size: 2rem; color: var(--accent); font-weight: 700; }
+  .notice { color: var(--warn); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type="range"] { accent-color: var(--accent); width: 180px; max-width: 100%; }
+
+  .sheet { display: grid; gap: 4px; }
+  /* ----- sheet music ----- */
+  .staff-box { width: 100%; overflow-x: auto; }
+  svg.staff { display: block; max-width: 100%; height: auto; color: var(--ink); }
+  svg.staff .staff-line, svg.staff .bar-line, svg.staff .ledger { stroke: var(--ink); stroke-width: 1; opacity: .75; }
+  svg.staff .clef { font: 46px "Noto Music", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif; fill: var(--ink); dominant-baseline: alphabetic; }
+  svg.staff .key-acc, svg.staff .acc { font: 15px "Noto Music", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif; fill: var(--ink); }
+  svg.staff .octave-note { font: 10px var(--font-body); fill: var(--muted); text-anchor: end; }
+  .syl { cursor: pointer; color: var(--ink); outline: none; }
+  .syl .hl { fill: transparent; }
+  .syl .head, .syl .flag, .syl .dot { fill: currentColor; }
+  .syl .head.hollow { fill: var(--surface); stroke: currentColor; stroke-width: 1.6; }
+  .syl .stem { stroke: currentColor; stroke-width: 1.4; }
+  .syl .lyric { font: 700 13px var(--font-body); fill: var(--ink); text-anchor: middle; }
+  .syl .letter { font: 700 10px var(--font-body); fill: var(--muted); text-anchor: middle; }
+  .syl .syl-verdict { font: 700 9px var(--font-body); fill: currentColor; text-anchor: middle; }
+  .syl.done { opacity: .5; }
+  .syl:focus-visible .hl { stroke: var(--accent); stroke-width: 2; }
+  /* The note to play now: bright fiery orange so it stands out. */
+  .syl.current { color: var(--fire); opacity: 1; }
+  .syl.current .hl { fill: var(--fire); fill-opacity: .14; }
+  .syl.current .lyric, .syl.current .letter { fill: var(--fire); }
+  .syl.current .head { stroke: var(--fire); stroke-width: 1.5; }
+  .syl.playing { color: var(--warn); }
+  /* Play the song: each note judged. Colour plus a word, so it reads without colour too. */
+  .syl[data-verdict] { opacity: 1; }
+  .syl[data-verdict="right"] { color: var(--good); }
+  .syl[data-verdict="flat"], .syl[data-verdict="low"] { color: var(--bad); }
+  .syl[data-verdict="sharp"], .syl[data-verdict="high"] { color: var(--sharp); }
+  .syl[data-verdict="missed"] { color: var(--muted); }
+  .syl[data-verdict="right"] .hl { fill: var(--good-soft); }
+  .syl[data-verdict="flat"] .hl, .syl[data-verdict="low"] .hl { fill: var(--bad-soft); }
+  .syl[data-verdict="sharp"] .hl, .syl[data-verdict="high"] .hl { fill: var(--sharp-soft); }
+  .syl[data-verdict="missed"] .hl { fill: var(--missed-soft); }
+  .syl.current[data-verdict] { color: var(--fire); }
+  .stage-staff { border-top: 1.5px solid var(--line); padding-top: 6px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .credit { color: var(--muted); font-size: .85rem; }
+
+  .hint[data-kind="bad"] { color: var(--bad); }
+  .hint[data-kind="sharp"] { color: var(--sharp); }
+  .score-card { display: grid; gap: 10px; text-align: center; justify-items: center; }
+  .score-big { font-family: var(--font-display); font-size: 2.6rem; line-height: 1; margin: 0; }
+  .score-sub { margin: 0; color: var(--muted); }
+  .score-counts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
+  .score-counts li { padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 700; font-size: .9rem; }
+  .score-counts .c-right { border-color: var(--good); color: var(--good); }
+  .score-counts .c-flat { border-color: var(--bad); color: var(--bad); }
+  .score-counts .c-sharp { border-color: var(--sharp); color: var(--sharp); }
+  .score-counts .c-missed { border-color: var(--muted); color: var(--muted); }
+  .perform-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .perform-bar .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ----- tuner ----- */
+  .tuner { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 12px; }
+  .tuner-note { font-size: 4rem; font-weight: 700; line-height: 1; color: var(--accent); }
+  .tuner-detail { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ----- flutes ----- */
+  .flute-list { display: grid; gap: 12px; }
+  .flute-card {
+    background: var(--surface); border: 1.5px solid var(--line); border-left: 6px solid var(--c);
+    border-radius: var(--radius); padding: 16px; display: grid; gap: 12px;
+  }
+  .card-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .field { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+  .field input, .field select, .add-flute input {
+    min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .cal-status { color: var(--muted); }
+  .cal-status[data-done="true"] { color: var(--good); font-weight: 700; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 700; }
+  .add-flute { display: flex; flex-wrap: wrap; gap: 8px; }
+  .add-flute input { flex: 1 1 200px; min-width: 0; }
+  .empty-note, .storage { color: var(--muted); }
+  .storage { font-size: .85rem; }
+
+  .calibrate { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 12px; }
+  .eyebrow { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
+  .lead { color: var(--muted); }
+  .cal-live { display: flex; align-items: center; gap: 14px; }
+  .ring {
+    --p: 0; width: 48px; height: 48px; border-radius: 50%; flex: none;
+    background: conic-gradient(var(--accent) calc(var(--p) * 360deg), var(--line) 0);
+    mask: radial-gradient(circle, transparent 55%, #000 56%);
+    -webkit-mask: radial-gradient(circle, transparent 55%, #000 56%);
+  }
+  .cal-result { color: var(--good); font-weight: 700; }
+
+  .recorder { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .rec-btn::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--bad); }
+  .rec-btn.recording::before { border-radius: 2px; animation: pulse 1.2s ease-in-out infinite; }
+  .rec-time { color: var(--bad); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rec-audio { width: min(100%, 420px); }
+
+  .empty { background: var(--surface); border: 1.5px dashed var(--line); border-radius: 20px; padding: 24px; display: grid; gap: 12px; justify-items: start; }
+
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    max-width: min(520px, calc(100% - 32px)); background: var(--ink); color: var(--bg);
+    padding: 12px 18px; border-radius: 12px; z-index: 20;
+  }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 560px) {
+    /* Phones: title and mic button share one row; all three tabs fit. */
+    h1 { font-size: 1.35rem; }
+    .brand small { display: none; }
+    .topbar { flex-wrap: nowrap; }
+    #mic-btn { padding: 6px 14px; flex-shrink: 0; }
+    .tabs { gap: 0; }
+    .tab { flex: 1 1 auto; padding: 10px 6px; font-size: .95rem; }
+    .stage, .tuner, .calibrate { padding: 14px; }
+    .stage-foot { grid-template-columns: 1fr; }
+    .next .mini { width: 120px; }
+  }
+
+  /* ----- teach, songs ----- */
+  .btn.small { min-height: 36px; padding: 4px 12px; font-size: .9rem; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); }
+  .help { font-size: .9rem; }
+  .steps { margin: 0; padding-left: 1.3em; display: grid; gap: 2px; }
+  .teach-picture svg .hole { cursor: pointer; }
+  .hole-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .hole-btn {
+    min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface);
+    cursor: pointer; font-size: .85rem; padding: 4px;
+  }
+  .hole-btn[aria-pressed="true"] { background: var(--hole-covered); color: #00131c; border-color: var(--hole-covered); }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .known-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .known-row, .song-row {
+    display: grid; grid-template-columns: 140px 1fr auto; gap: 8px 14px; align-items: center;
+    background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 10px 14px;
+  }
+  .song-row { grid-template-columns: 1fr auto; }
+  .known-name { display: grid; min-width: 0; }
+  .badge { font-size: .8rem; color: var(--muted); }
+  .badge[data-learned="true"] { color: var(--good); font-weight: 700; }
+  textarea, .song-pick select {
+    min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--ink); font: inherit; width: 100%; max-width: 100%;
+  }
+  .song-pick { max-width: 360px; }
+  details.more { border-top: 1.5px solid var(--line); padding-top: 8px; display: grid; gap: 10px; }
+  details.more summary { cursor: pointer; color: var(--muted); font-weight: 700; min-height: 32px; }
+  details.more[open] { gap: 10px; }
+  details.more .row { margin-top: 8px; }
+  #song-preview[data-kind="good"] { color: var(--good); font-weight: 400; }
+  #song-preview[data-kind="warn"] { color: var(--warn); font-weight: 400; }
+  #mic-btn[data-state="blocked"], #mic-btn[data-state="waiting"] { border-color: var(--warn); }
+  @media (max-width: 560px) {
+    .known-row { grid-template-columns: 100px 1fr; }
+    .known-row .row { grid-column: 1 / -1; }
+    .hole-btn { font-size: .75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Bamboo Flute Coach</h1>
+      <small>6-hole flute</small>
+    </div>
+    <button class="btn" id="mic-btn" data-state="starting" aria-pressed="false">Starting microphone…</button>
+  </header>
+
+  <div class="flute-pick">
+    <span class="label">Playing on</span>
+    <div class="flute-pick" id="flute-chips"></div>
+  </div>
+
+  <p class="banner" id="mic-banner" role="status" hidden></p>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" id="tab-play" aria-controls="panel-play" aria-selected="true">Play a song</button>
+    <button class="tab" role="tab" id="tab-teach" aria-controls="panel-teach" aria-selected="false">Teach my flute</button>
+    <button class="tab" role="tab" id="tab-songs" aria-controls="panel-songs" aria-selected="false">Add a song</button>
+  </nav>
+
+  <section id="panel-play" role="tabpanel" aria-labelledby="tab-play" class="wrap">
+    <div class="empty" id="play-empty" hidden>
+      <h2>Add your flutes to begin</h2>
+      <p>Each flute learns its own notes. Start with two; you can add more later.</p>
+      <button class="btn primary" id="play-setup-btn">Set up Flute 1 and Flute 2</button>
+    </div>
+
+    <div class="wrap" id="play-body">
+      <label class="field song-pick">
+        <span>Song</span>
+        <select id="song-select"></select>
+      </label>
+
+      <div class="stage" id="stage" aria-live="off"></div>
+
+      <div class="row">
+        <button class="btn primary" id="perform-btn">Play the song</button>
+        <button class="btn" id="hear-line-btn">Hear this line</button>
+        <button class="btn" id="restart-btn">Start over</button>
+        <div class="recorder" id="recorder" aria-label="Recorder"></div>
+      </div>
+
+      <details class="more">
+        <summary>More ways to practise</summary>
+        <div class="row">
+          <button class="btn" id="playalong-btn">Play along with a beat</button>
+          <label for="bpm">Speed</label>
+          <input type="range" id="bpm" min="40" max="120" step="5" value="60">
+          <output id="bpm-out" for="bpm">60 beats a minute</output>
+        </div>
+        <div class="row">
+          <label class="btn" for="record-file">Upload a recording
+            <input class="visually-hidden" type="file" id="record-file" accept="audio/*" capture="user">
+          </label>
+        </div>
+      </details>
+
+      <div class="sheet-head">
+        <h2>The song</h2>
+        <span class="credit" id="sheet-credit">Tap any word to practise from there.</span>
+      </div>
+      <p class="credit" id="best-score" hidden></p>
+      <div class="sheet" id="sheet"></div>
+    </div>
+  </section>
+
+  <section id="panel-teach" role="tabpanel" aria-labelledby="tab-teach" class="wrap" hidden>
+    <div class="empty" id="teach-empty" hidden>
+      <h2>Add your flutes to begin</h2>
+      <button class="btn primary" id="teach-setup-btn">Set up Flute 1 and Flute 2</button>
+    </div>
+    <div class="wrap" id="teach-body">
+      <div class="calibrate" id="teach-card"></div>
+      <h2 id="known-title">What this flute knows</h2>
+      <p class="lead">Notes marked "standard guess" come from a normal 6-hole flute. Teach them by ear so the app listens for your flute.</p>
+      <ul class="known-list" id="known-list"></ul>
+      <h2>Flute settings</h2>
+      <div class="flute-card" id="flute-settings"></div>
+    </div>
+    <form class="add-flute" id="add-flute-form">
+      <label class="visually-hidden" for="new-flute-name">New flute name</label>
+      <input id="new-flute-name" placeholder="New flute name, e.g. Flute 3" maxlength="40">
+      <button class="btn" type="submit">Add a flute</button>
+    </form>
+    <p class="storage" id="storage-note"></p>
+  </section>
+
+  <section id="panel-songs" role="tabpanel" aria-labelledby="tab-songs" class="wrap" hidden>
+    <form class="calibrate" id="song-form">
+      <h2>Add a song</h2>
+      <label class="field"><span>Song name</span>
+        <input id="song-title" maxlength="60" placeholder="e.g. Ode to Joy">
+      </label>
+      <label class="field"><span>Notes</span>
+        <textarea id="song-notes" rows="5" placeholder="E E F G G F E D C C D E E- D D-"></textarea>
+      </label>
+      <p class="muted help">Type the notes with spaces between them. Letters (C D E F G A B, add # for sharp), do re mi, or numbers 1 to 7 all work. Add a dash after a note to hold it one more beat (E-). Start a new line for each line of the song.</p>
+      <label class="field"><span>Words (optional)</span>
+        <textarea id="song-lyrics" rows="3" placeholder="Jin-gle bells, jin-gle bells"></textarea>
+      </label>
+      <p class="hint" id="song-preview" aria-live="polite"></p>
+      <div class="row"><button class="btn primary" id="song-save" type="submit" disabled>Save song</button></div>
+    </form>
+    <h2>Your songs</h2>
+    <ul class="known-list" id="song-list"></ul>
+  </section>
+</div>
+
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script type="module" src="src/app.js"></script>
