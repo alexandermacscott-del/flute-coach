@@ -92,3 +92,25 @@ test('holding on to the previous note is not counted as a mistake', () => {
   assert.equal(s.index, 1);
   assert.equal(s.mistakes, 0);
 });
+
+test('giving up: playing the wrong note long enough moves on and counts a skip', () => {
+  let s = createLesson(notes, { giveUpMs: 1000 });
+  s = feedAll(s, hold(DO * 2 ** (120 / 1200), 900, 0)); // far too high
+  assert.equal(s.index, 0);
+  s = feedAll(s, hold(DO * 2 ** (120 / 1200), 300, 1000)); // a new breath adds up
+  assert.equal(s.index, 1);
+  assert.equal(s.skipped, 1);
+});
+
+test('giving up: sound without a clear note counts too, silence does not', () => {
+  let s = createLesson(notes, { giveUpMs: 1000 });
+  for (let t = 0; t <= 3000; t += 20) s = feed(s, { time: t, hz: null, level: 0.001 });
+  assert.equal(s.index, 0);
+  for (let t = 3020; t <= 4200; t += 20) s = feed(s, { time: t, hz: null, level: 0.05 });
+  assert.equal(s.index, 1);
+});
+
+test('giving up is off unless asked for', () => {
+  const s = feedAll(createLesson(notes), hold(DO * 2 ** (120 / 1200), 5000, 0));
+  assert.equal(s.index, 0);
+});

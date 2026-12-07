@@ -415,7 +415,8 @@
         <h2>My practice data</h2>
         <p class="hint" id="practice-count"></p>
         <div class="row">
-          <button class="btn primary" id="practice-download">Download my practice data</button>
+          <button class="btn primary" id="practice-tune">Tune the app to how I play</button>
+          <button class="btn" id="practice-download">Download my practice data</button>
           <button class="btn quiet" id="practice-clear">Clear</button>
         </div>
       </div>
@@ -997,9 +998,16 @@ function better(a, b, previous) {
 // note has the same pitch, the student must stop or re-tongue between them
 // (silence, or loudness dropping to under half its peak) so one long note is
 // not counted twice.
+//
+// Moving on (giveUpMs): a student who keeps playing but never lands the note
+// (the app hears it out of tune, or hears sound but no clear note) is moved on
+// to the next note once they have been sounding for giveUpMs in all. That
+// note is counted in skipped. Off (null) unless asked for.
 
 
-const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5 };
+const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5, giveUpMs: null };
+const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
+const MAX_FRAME_GAP_MS = 100;
 
 function createLesson(notes, options = {}) {
   return {
@@ -1012,6 +1020,9 @@ function createLesson(notes, options = {}) {
     needRelease: false,
     peakLevel: 0,
     mistakes: 0,
+    skipped: 0,
+    triedMs: 0,
+    lastTime: null,
     lastHeardHz: null,
     lastCents: null,
     done: notes.length === 0,
@@ -1028,7 +1039,7 @@ function toleranceOf(state, note = currentNote(state)) {
 
 function jumpTo(state, index) {
   const clamped = Math.max(0, Math.min(index, state.notes.length));
-  return { ...resetAttempt(state), index: clamped, needRelease: false, done: clamped >= state.notes.length };
+  return { ...resetAttempt(state), index: clamped, triedMs: 0, needRelease: false, done: clamped >= state.notes.length };
 }
 
 /** @param event { time (ms), hz (number|null), level (0-1) } */
@@ -1038,8 +1049,12 @@ function feed(state, event) {
   const { holdMs, releaseRatio } = state.options;
   const toleranceCents = toleranceOf(state, target);
 
+  const gap = state.lastTime == null ? 0 : Math.max(0, Math.min(MAX_FRAME_GAP_MS, event.time - state.lastTime));
+  state = { ...state, lastTime: event.time };
+
   if (event.hz == null) {
-    return { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
+    const quiet = { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
+    return event.level >= SOUNDING_LEVEL ? tried(quiet, gap) : quiet;
   }
 
   const cents = pitchClassCents(event.hz, target.targetHz);
@@ -1069,7 +1084,7 @@ function feed(state, event) {
 
   const wrongSince = state.wrongSince ?? event.time;
   const countIt = !state.wrongCounted && event.time - wrongSince >= holdMs;
-  return {
+  return tried({
     ...state,
     ...heard,
     heldSince: null,
@@ -1077,7 +1092,15 @@ function feed(state, event) {
     wrongSince,
     wrongCounted: state.wrongCounted || countIt,
     mistakes: state.mistakes + (countIt ? 1 : 0),
-  };
+  }, gap);
+}
+
+/** Add playing time on the current note; past giveUpMs, move on. */
+function tried(state, gap) {
+  const triedMs = state.triedMs + gap;
+  const { giveUpMs } = state.options;
+  if (giveUpMs == null || triedMs < giveUpMs) return { ...state, triedMs };
+  return { ...advance(state), skipped: state.skipped + 1, needRelease: false, peakLevel: 0 };
 }
 
 /** Run a whole pitch track through the lesson from its current note. */
@@ -1103,6 +1126,7 @@ function advance(state) {
   return {
     ...resetAttempt(state),
     index,
+    triedMs: 0,
     needRelease: Boolean(sameAgain),
     peakLevel: sameAgain ? state.peakLevel : 0,
     lastHeardHz: state.lastHeardHz,
@@ -1850,6 +1874,70 @@ function safeLocalStorage() {
   }
 }
 
+// ---- src/tune.js ----
+// Tune a flute to how its player really blows. The practice log (see
+// practice-log.js) holds every note played against the note the app
+// expected. For each fingering played often enough, the pitch the player
+// actually makes (median, folded to that fingering's octave) becomes the
+// fingering's taught pitch, so the app stops calling a comfortable breath
+// sharp. Pure: returns a new flute plus what changed.
+
+
+const TUNE_DEFAULTS = {
+  minCount: 3, // a fingering needs this many logged notes before it is retuned
+  maxCents: 150, // notes further off than this were a different note, not this one out of tune
+  minChangeCents: 5, // smaller corrections are noise
+};
+
+/**
+ * @param flute the flute to retune
+ * @param entries practice log entries ({ flute, holes, expectedHz, cents })
+ * @returns { flute, changes: [{ fingeringId, holes, count, fromHz, toHz, cents }] }
+ */
+function tuneFromPractice(flute, entries, options = {}) {
+  const o = { ...TUNE_DEFAULTS, ...options };
+  const byHoles = new Map();
+  for (const e of entries) {
+    if (e.flute != null && e.flute !== flute.name) continue;
+    if (!e.holes || !(e.expectedHz > 0) || !Number.isFinite(e.cents) || Math.abs(e.cents) > o.maxCents) continue;
+    if (!byHoles.has(e.holes)) byHoles.set(e.holes, []);
+    byHoles.get(e.holes).push(e);
+  }
+
+  let tuned = flute;
+  const changes = [];
+  for (const [holes, list] of byHoles) {
+    if (list.length < o.minCount) continue;
+    const overblow = holes.endsWith('+');
+    const fingering = findFingering(tuned, holes.replace('+', '').split('').map(Number), overblow);
+    if (!fingering) continue;
+    const fromHz = fingeringHz(tuned, fingering);
+    // Each note's played pitch, as cents from what this fingering is expected to play now.
+    const offsets = list
+      .map((e) => tuneFoldCents(centsBetween(e.expectedHz * 2 ** (e.cents / 1200), fromHz)))
+      .sort((a, b) => a - b);
+    const cents = tuneMedian(offsets);
+    if (Math.abs(cents) < o.minChangeCents) continue;
+    const toHz = fromHz * 2 ** (cents / 1200);
+    const next = recordCalibration(tuned, fingering.id, toHz);
+    // Never let a retune turn one note into another: keep every fingering's step.
+    const stepsKept = next.fingerings.every((f) => f.step === tuned.fingerings.find((g) => g.id === f.id)?.step);
+    if (!stepsKept) continue;
+    tuned = next;
+    changes.push({ fingeringId: fingering.id, holes, count: list.length, fromHz, toHz, cents: Math.round(cents) });
+  }
+  return { flute: tuned, changes };
+}
+
+function tuneFoldCents(cents) {
+  return cents - 1200 * Math.round(cents / 1200);
+}
+
+function tuneMedian(sorted) {
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 // ---- src/practice-log.js ----
 // Practice log: while the student plays a song, every note they play is
 // written down with the note the app expected, how far off it was (cents)
@@ -2249,6 +2337,7 @@ function toast(message) {
 const HINT_DELAY_MS = 350;
 const RESULT_HINT_MS = 12000; // keep a recording or play-along result on screen this long
 const METER_RANGE_CENTS = 100;
+const GIVE_UP_MS = 4000; // Learn: after this much playing without landing a note, move on
 const HOME_NOTE_CHOICES = Array.from({ length: 30 }, (_, i) => 55 + i); // G3 to C6
 const STEP_NAMES = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
 const TABS = ['play', 'teach', 'songs'];
@@ -2400,7 +2489,7 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { giveUpMs: GIVE_UP_MS }) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
 }
@@ -2441,12 +2530,19 @@ function renderHearing(event) {
 function onLessonPitch(event) {
   if (!app.lesson || app.lesson.done) return;
   const before = app.lesson.index;
+  const skippedBefore = app.lesson.skipped;
+  const lastCents = app.lesson.lastCents;
   app.lesson = feed(app.lesson, event);
   if (app.lesson.index !== before) {
-    playTone(1568, 0.06); // quiet tick: "got it"
+    const skipped = app.lesson.skipped !== skippedBefore;
+    if (!skipped) playTone(1568, 0.06); // quiet tick: "got it"
     app.hintHeldUntil = 0; // playing on moves past any result message
     renderStage();
     renderSheetState();
+    if (skipped) {
+      const off = lastCents == null ? 'I could not hear a clear note.' : `It sounded ${Math.abs(Math.round(lastCents))} cents ${lastCents > 0 ? 'high' : 'low'}.`;
+      showHint(`Moving on to the next note. ${off}`, 'info', 3000);
+    }
   } else {
     renderMeter($('learn-meter'), app.lesson.lastCents, toleranceOf(app.lesson));
     renderHint(event);
@@ -3057,6 +3153,22 @@ function downloadPracticeData() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+/** Retune the selected flute to the pitches this player really makes (see tune.js). */
+async function tuneToMyPlaying() {
+  const flute = selectedFlute();
+  if (!flute) return;
+  const { flute: tuned, changes } = tuneFromPractice(flute, practiceEntries);
+  if (changes.length === 0) {
+    toast('Nothing to change yet: play each note a few more times first.');
+    return;
+  }
+  await saveFlute(tuned);
+  refitLesson(true);
+  renderAll();
+  const list = changes.map((c) => `${letterName(c.toHz)} ${c.cents > 0 ? '+' : ''}${c.cents}`).join(', ');
+  toast(`Tuned ${flute.name} to how you play: ${list} cents.`);
+}
+
 function clearPracticeData() {
   if (!practiceEntries.length) return;
   if (app.pendingDelete !== 'practice') {
@@ -3575,6 +3687,7 @@ function wire() {
   $('song-form').addEventListener('submit', submitSong);
   $('practice-download').addEventListener('click', downloadPracticeData);
   $('practice-clear').addEventListener('click', clearPracticeData);
+  $('practice-tune').addEventListener('click', tuneToMyPlaying);
   renderPracticeData();
   $('song-form').addEventListener('input', songPreview);
 }

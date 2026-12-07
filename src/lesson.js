@@ -6,10 +6,17 @@
 // note has the same pitch, the student must stop or re-tongue between them
 // (silence, or loudness dropping to under half its peak) so one long note is
 // not counted twice.
+//
+// Moving on (giveUpMs): a student who keeps playing but never lands the note
+// (the app hears it out of tune, or hears sound but no clear note) is moved on
+// to the next note once they have been sounding for giveUpMs in all. That
+// note is counted in skipped. Off (null) unless asked for.
 
 import { pitchClassCents } from './music.js';
 
-export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5 };
+export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5, giveUpMs: null };
+export const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
+const MAX_FRAME_GAP_MS = 100;
 
 export function createLesson(notes, options = {}) {
   return {
@@ -22,6 +29,9 @@ export function createLesson(notes, options = {}) {
     needRelease: false,
     peakLevel: 0,
     mistakes: 0,
+    skipped: 0,
+    triedMs: 0,
+    lastTime: null,
     lastHeardHz: null,
     lastCents: null,
     done: notes.length === 0,
@@ -38,7 +48,7 @@ export function toleranceOf(state, note = currentNote(state)) {
 
 export function jumpTo(state, index) {
   const clamped = Math.max(0, Math.min(index, state.notes.length));
-  return { ...resetAttempt(state), index: clamped, needRelease: false, done: clamped >= state.notes.length };
+  return { ...resetAttempt(state), index: clamped, triedMs: 0, needRelease: false, done: clamped >= state.notes.length };
 }
 
 /** @param event { time (ms), hz (number|null), level (0-1) } */
@@ -48,8 +58,12 @@ export function feed(state, event) {
   const { holdMs, releaseRatio } = state.options;
   const toleranceCents = toleranceOf(state, target);
 
+  const gap = state.lastTime == null ? 0 : Math.max(0, Math.min(MAX_FRAME_GAP_MS, event.time - state.lastTime));
+  state = { ...state, lastTime: event.time };
+
   if (event.hz == null) {
-    return { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
+    const quiet = { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
+    return event.level >= SOUNDING_LEVEL ? tried(quiet, gap) : quiet;
   }
 
   const cents = pitchClassCents(event.hz, target.targetHz);
@@ -79,7 +93,7 @@ export function feed(state, event) {
 
   const wrongSince = state.wrongSince ?? event.time;
   const countIt = !state.wrongCounted && event.time - wrongSince >= holdMs;
-  return {
+  return tried({
     ...state,
     ...heard,
     heldSince: null,
@@ -87,7 +101,15 @@ export function feed(state, event) {
     wrongSince,
     wrongCounted: state.wrongCounted || countIt,
     mistakes: state.mistakes + (countIt ? 1 : 0),
-  };
+  }, gap);
+}
+
+/** Add playing time on the current note; past giveUpMs, move on. */
+function tried(state, gap) {
+  const triedMs = state.triedMs + gap;
+  const { giveUpMs } = state.options;
+  if (giveUpMs == null || triedMs < giveUpMs) return { ...state, triedMs };
+  return { ...advance(state), skipped: state.skipped + 1, needRelease: false, peakLevel: 0 };
 }
 
 /** Run a whole pitch track through the lesson from its current note. */
@@ -113,6 +135,7 @@ function advance(state) {
   return {
     ...resetAttempt(state),
     index,
+    triedMs: 0,
     needRelease: Boolean(sameAgain),
     peakLevel: sameAgain ? state.peakLevel : 0,
     lastHeardHz: state.lastHeardHz,
