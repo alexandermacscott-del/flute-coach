@@ -16,6 +16,7 @@ export const SEGMENT_DEFAULTS = {
   dipRatio: 0.5, // loudness under this share of the note's peak ends it
   riseRatio: 0.75, // after a dip, a new note starts once loudness is back over this share
   settleMs: 60, // ignore loudness dips in a note's attack
+  gapMs: 50, // a dropout shorter than this (the detector lost the note for a moment) does not end it
 };
 
 export function createSegmenter(options = {}) {
@@ -33,9 +34,14 @@ export function segmentFeed(state, event) {
   let waitRise = state.waitRise;
 
   if (event.hz == null) {
-    if (current) pushNote(notes, current, event.time, o);
+    if (current && current.silentSince == null) {
+      return { state: { ...state, current: { ...current, silentSince: event.time } }, notes };
+    }
+    if (current && event.time - current.silentSince < o.gapMs) return { state, notes };
+    if (current) pushNote(notes, current, current.silentSince, o);
     return { state: { ...state, current: null, waitRise: null }, notes };
   }
+  if (current?.silentSince != null) current = { ...current, silentSince: null };
 
   // After a re-tongue dip, wait until the sound comes back up before starting again.
   if (waitRise != null) {
@@ -78,7 +84,7 @@ export function segmentFeed(state, event) {
 /** End the note being played now, if any (the student pressed Finish, or a recording ended). */
 export function segmentFlush(state, time) {
   const notes = [];
-  if (state.current) pushNote(notes, state.current, time, state.options);
+  if (state.current) pushNote(notes, state.current, state.current.silentSince ?? time, state.options);
   return { state: { ...state, current: null, waitRise: null }, notes };
 }
 

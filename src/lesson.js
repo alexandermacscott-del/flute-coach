@@ -112,6 +112,21 @@ function tried(state, gap) {
   return { ...advance(state), skipped: state.skipped + 1, needRelease: false, peakLevel: 0 };
 }
 
+/**
+ * A played note ended (segment.js). If it was the current note all along,
+ * in tune by its median, count it, even if the live frames wobbled too much
+ * to hold the note for holdMs. indexAtStart: the lesson's index when the
+ * played note began; if the lesson already moved on during it, the note was
+ * counted live and is not counted again.
+ */
+export function feedPlayed(state, played, indexAtStart) {
+  if (state.done || indexAtStart !== state.index) return state;
+  const target = currentNote(state);
+  if (Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
+  // The played note has ended, so a repeat of the same pitch needs no extra release.
+  return { ...advance(state), needRelease: false, peakLevel: 0 };
+}
+
 /** Run a whole pitch track through the lesson from its current note. */
 export function feedAll(state, events) {
   return events.reduce(feed, state);

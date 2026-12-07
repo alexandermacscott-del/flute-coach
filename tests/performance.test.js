@@ -141,3 +141,8 @@ test('finishing early marks the rest missed', () => {
   assert.equal(score.right, 5);
   assert.equal(score.missed, score.total - 5);
 });
+
+test('a dropout of a frame or two inside a note does not split it', () => {
+  const notes = segmentAll(take([gap, { hz: 440, ms: 200 }, { hz: null, ms: 30 }, { hz: 440, ms: 200 }, gap]));
+  assert.equal(notes.length, 1);
+});

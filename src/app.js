@@ -10,7 +10,7 @@ import { PIECES } from './songs/jingle-bells.js';
 import { newSongId, parseSong, songFromRecord } from './songs/parse.js';
 import { STARTER_FLUTES } from './starter-flutes.js';
 import { fitSong } from './fit.js';
-import { createLesson, currentNote, feed, jumpTo, toleranceOf } from './lesson.js';
+import { createLesson, currentNote, feed, feedPlayed, jumpTo, toleranceOf } from './lesson.js';
 import { createSegmenter, segmentAll, segmentFeed, segmentFlush } from './segment.js';
 import { judgeNote, letterName } from './judge.js';
 import { createPerformance, finishPerformance, performanceFeed, scorePerformance } from './performance.js';
@@ -53,6 +53,8 @@ const app = {
   hintHeldUntil: 0, // live hints wait while a result is showing
   pendingDelete: null,
   rec: { state: 'idle', handle: null, blob: null, url: '', startIndex: 0, startedAt: 0, timer: 0 },
+  lessonSeg: createSegmenter(), // Learn: whole played notes, see onLessonPitch
+  lessonFrames: [], // Learn: lesson index at each recent frame
   perf: null, // Play the song: { state (performance.js), seg (segment.js) }
   verdicts: null, // colours on the sheet: one verdict (or null) per song note
   staff: null, // the fitted song laid out for the staff (ui/staff.js)
@@ -226,6 +228,15 @@ function onLessonPitch(event) {
   const skippedBefore = app.lesson.skipped;
   const lastCents = app.lesson.lastCents;
   app.lesson = feed(app.lesson, event);
+  // Also judge each whole played note when it ends: a wobbly note that never
+  // held steady for long enough still counts if it was right overall.
+  app.lessonFrames = [...app.lessonFrames.filter((f) => event.time - f.time < 10000), { time: event.time, index: before }];
+  const out = segmentFeed(app.lessonSeg, event);
+  app.lessonSeg = out.state;
+  for (const played of out.notes) {
+    const startFrame = app.lessonFrames.find((f) => f.time >= played.start);
+    if (startFrame && app.lesson.index === before) app.lesson = feedPlayed(app.lesson, played, startFrame.index);
+  }
   if (app.lesson.index !== before) {
     const skipped = app.lesson.skipped !== skippedBefore;
     if (!skipped) playTone(1568, 0.06); // quiet tick: "got it"

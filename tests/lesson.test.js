@@ -114,3 +114,15 @@ test('giving up is off unless asked for', () => {
   const s = feedAll(createLesson(notes), hold(DO * 2 ** (120 / 1200), 5000, 0));
   assert.equal(s.index, 0);
 });
+
+test('a whole played note in tune counts when it ends, even if it never held steady', async () => {
+  const { feedPlayed } = await import('../src/lesson.js');
+  const s = createLesson(notes);
+  assert.equal(feedPlayed(s, { start: 0, end: 400, hz: DO }, 0).index, 1);
+  assert.equal(feedPlayed(s, { start: 0, end: 400, hz: RE }, 0).index, 0); // wrong note
+  const moved = jumpTo(s, 1);
+  assert.equal(feedPlayed(moved, { start: 0, end: 400, hz: RE }, 0).index, 1); // already counted live
+  const repeat = feedPlayed(moved, { start: 0, end: 400, hz: RE }, 1);
+  assert.equal(repeat.index, 2);
+  assert.equal(repeat.needRelease, false);
+});

@@ -13,8 +13,11 @@ test('a played note is logged with cents off and loudness', () => {
     state = out.state;
     entries.push(...out.entries);
   }
-  const out = practiceLogFeed(state, { time: 420, hz: null, level: 0 }, null);
-  entries.push(...out.entries);
+  for (let t = 420; t <= 520; t += 20) {
+    const out = practiceLogFeed(state, { time: t, hz: null, level: 0 }, null);
+    state = out.state;
+    entries.push(...out.entries);
+  }
   assert.equal(entries.length, 1);
   assert.equal(entries[0].expected, 'A');
   assert.ok(Math.abs(entries[0].cents - 30) < 0.5);
@@ -30,6 +33,10 @@ test('notes played while nothing was expected are not logged', () => {
     state = out.state;
     entries.push(...out.entries);
   }
-  entries.push(...practiceLogFeed(state, { time: 420, hz: null, level: 0 }, null).entries);
+  for (let t = 420; t <= 520; t += 20) {
+    const out = practiceLogFeed(state, { time: t, hz: null, level: 0 }, null);
+    state = out.state;
+    entries.push(...out.entries);
+  }
   assert.equal(entries.length, 0);
 });

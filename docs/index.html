@@ -1103,6 +1103,21 @@ function tried(state, gap) {
   return { ...advance(state), skipped: state.skipped + 1, needRelease: false, peakLevel: 0 };
 }
 
+/**
+ * A played note ended (segment.js). If it was the current note all along,
+ * in tune by its median, count it, even if the live frames wobbled too much
+ * to hold the note for holdMs. indexAtStart: the lesson's index when the
+ * played note began; if the lesson already moved on during it, the note was
+ * counted live and is not counted again.
+ */
+function feedPlayed(state, played, indexAtStart) {
+  if (state.done || indexAtStart !== state.index) return state;
+  const target = currentNote(state);
+  if (Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
+  // The played note has ended, so a repeat of the same pitch needs no extra release.
+  return { ...advance(state), needRelease: false, peakLevel: 0 };
+}
+
 /** Run a whole pitch track through the lesson from its current note. */
 function feedAll(state, events) {
   return events.reduce(feed, state);
@@ -1157,6 +1172,7 @@ const SEGMENT_DEFAULTS = {
   dipRatio: 0.5, // loudness under this share of the note's peak ends it
   riseRatio: 0.75, // after a dip, a new note starts once loudness is back over this share
   settleMs: 60, // ignore loudness dips in a note's attack
+  gapMs: 50, // a dropout shorter than this (the detector lost the note for a moment) does not end it
 };
 
 function createSegmenter(options = {}) {
@@ -1174,9 +1190,14 @@ function segmentFeed(state, event) {
   let waitRise = state.waitRise;
 
   if (event.hz == null) {
-    if (current) pushNote(notes, current, event.time, o);
+    if (current && current.silentSince == null) {
+      return { state: { ...state, current: { ...current, silentSince: event.time } }, notes };
+    }
+    if (current && event.time - current.silentSince < o.gapMs) return { state, notes };
+    if (current) pushNote(notes, current, current.silentSince, o);
     return { state: { ...state, current: null, waitRise: null }, notes };
   }
+  if (current?.silentSince != null) current = { ...current, silentSince: null };
 
   // After a re-tongue dip, wait until the sound comes back up before starting again.
   if (waitRise != null) {
@@ -1219,7 +1240,7 @@ function segmentFeed(state, event) {
 /** End the note being played now, if any (the student pressed Finish, or a recording ended). */
 function segmentFlush(state, time) {
   const notes = [];
-  if (state.current) pushNote(notes, state.current, time, state.options);
+  if (state.current) pushNote(notes, state.current, state.current.silentSince ?? time, state.options);
   return { state: { ...state, current: null, waitRise: null }, notes };
 }
 
@@ -1573,7 +1594,7 @@ function steadyPitch(events, { minFrames = 6 } = {}) {
 }
 
 // ---- src/pitch/listener.js ----
-// Live microphone listener. Calls onPitch({ time, hz, level }) about 60 times a second.
+// Live microphone listener. Calls onPitch({ time, hz, level }) about 40 times a second.
 
 
 /** Older iPhones (Safari before 14.5) only have the prefixed name. */
@@ -1629,19 +1650,37 @@ async function startListening(onPitch, onState = () => {}) {
 
   const frame = new Float32Array(FRAME_SIZE);
   const smoother = createSmoother();
-  let rafId = 0;
-  const tick = () => {
+  const analyse = () => {
     analyser.getFloatTimeDomainData(frame);
     onPitch({ time: performance.now(), ...analyseFrame(frame, ctx.sampleRate, smoother) });
-    rafId = requestAnimationFrame(tick);
   };
-  tick();
+  // Driven by the audio clock, not screen refreshes: browsers stop screen
+  // refreshes when the window is covered or minimised, which would stop the
+  // listening too. The processor outputs silence; it only ticks.
+  let rafId = 0;
+  let ticker = null;
+  if (ctx.createScriptProcessor) {
+    ticker = ctx.createScriptProcessor(1024, 1, 1);
+    ticker.onaudioprocess = analyse;
+    source.connect(ticker);
+    ticker.connect(ctx.destination);
+  } else {
+    const tick = () => {
+      analyse();
+      rafId = requestAnimationFrame(tick);
+    };
+    tick();
+  }
 
   return {
     /** Start audio that the browser held back until a tap. Call from a click. */
     resume: () => ctx.resume(),
     stop() {
       cancelAnimationFrame(rafId);
+      if (ticker) {
+        ticker.onaudioprocess = null;
+        ticker.disconnect();
+      }
       document.removeEventListener('pointerdown', resume);
       document.removeEventListener('keydown', resume);
       document.removeEventListener('visibilitychange', onVisible);
@@ -2360,6 +2399,8 @@ const app = {
   hintHeldUntil: 0, // live hints wait while a result is showing
   pendingDelete: null,
   rec: { state: 'idle', handle: null, blob: null, url: '', startIndex: 0, startedAt: 0, timer: 0 },
+  lessonSeg: createSegmenter(), // Learn: whole played notes, see onLessonPitch
+  lessonFrames: [], // Learn: lesson index at each recent frame
   perf: null, // Play the song: { state (performance.js), seg (segment.js) }
   verdicts: null, // colours on the sheet: one verdict (or null) per song note
   staff: null, // the fitted song laid out for the staff (ui/staff.js)
@@ -2533,6 +2574,15 @@ function onLessonPitch(event) {
   const skippedBefore = app.lesson.skipped;
   const lastCents = app.lesson.lastCents;
   app.lesson = feed(app.lesson, event);
+  // Also judge each whole played note when it ends: a wobbly note that never
+  // held steady for long enough still counts if it was right overall.
+  app.lessonFrames = [...app.lessonFrames.filter((f) => event.time - f.time < 10000), { time: event.time, index: before }];
+  const out = segmentFeed(app.lessonSeg, event);
+  app.lessonSeg = out.state;
+  for (const played of out.notes) {
+    const startFrame = app.lessonFrames.find((f) => f.time >= played.start);
+    if (startFrame && app.lesson.index === before) app.lesson = feedPlayed(app.lesson, played, startFrame.index);
+  }
   if (app.lesson.index !== before) {
     const skipped = app.lesson.skipped !== skippedBefore;
     if (!skipped) playTone(1568, 0.06); // quiet tick: "got it"
