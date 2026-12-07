@@ -21,6 +21,7 @@ import { pitchTrack } from './pitch/track.js';
 import { playSequence, playTone } from './synth.js';
 import { startRecording } from './recorder.js';
 import { openStore } from './store.js';
+import { createPracticeLog, practiceLogFeed, summarizePractice, PRACTICE_LOG_LIMIT } from './practice-log.js';
 import { fluteSvg, holesText } from './ui/flute-svg.js';
 import { layoutRows, staffInfo, staffRowSvg } from './ui/staff.js';
 import { $, el, toast } from './ui/dom.js';
@@ -745,12 +746,109 @@ function toggleMic(stateAtPress = app.mic.state) {
 function onPitch(event) {
   if (event.time < app.mutedUntil || app.rec.state === 'recording') return;
   if (app.tab === 'play') {
+    logPractice(event);
     if (app.perf) onPerformancePitch(event);
     else if (app.playAlong) onPlayAlongPitch(event);
     else onLessonPitch(event);
   } else if (app.tab === 'teach') {
     onTeachPitch(event);
   }
+}
+
+// ---------- practice data (what was played vs what was expected) ----------
+
+const PRACTICE_KEY = 'flute-coach:practice-log';
+let practiceLog = createPracticeLog();
+let practiceEntries = loadPracticeEntries();
+
+function loadPracticeEntries() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PRACTICE_KEY) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The note the app wants right now on the Play tab, in whichever mode. */
+function practiceContext() {
+  let mode = 'learn';
+  let note = app.lesson && !app.lesson.done ? currentNote(app.lesson) : null;
+  if (app.perf) {
+    mode = 'song';
+    note = app.perf.state.done ? null : app.perf.state.notes[app.perf.state.index];
+  } else if (app.playAlong) {
+    mode = 'playalong';
+    note = app.playAlong.windows[app.playAlong.current]?.note ?? null;
+  }
+  if (!note) return null;
+  return {
+    mode,
+    index: note.index,
+    expectedHz: note.targetHz,
+    letter: noteLetter(note),
+    step: note.step,
+    toleranceCents: note.toleranceCents ?? null,
+    holes: note.fingering?.holes ? note.fingering.holes.join('') + (note.fingering.overblow ? '+' : '') : null,
+  };
+}
+
+function logPractice(event) {
+  const out = practiceLogFeed(practiceLog, event, practiceContext());
+  practiceLog = out.state;
+  if (out.entries.length === 0) return;
+  const flute = selectedFlute();
+  for (const e of out.entries) practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
+  if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
+  try {
+    localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
+  } catch {
+    // storage full: keep logging in memory, the download still has it all
+  }
+  renderPracticeData();
+}
+
+function renderPracticeData() {
+  const count = $('practice-count');
+  if (!count) return;
+  const n = practiceEntries.length;
+  const summary = summarizePractice(practiceEntries.slice(-200))
+    .map((s) => `${s.expected} ${s.medianCents > 0 ? '+' : ''}${Math.round(s.medianCents)}`)
+    .join(' · ');
+  count.textContent = n
+    ? `${n} notes recorded. Recently, cents off per note (+ is high): ${summary}`
+    : 'Nothing recorded yet. Play on the Play a song tab and every note is written down.';
+}
+
+function downloadPracticeData() {
+  const flute = selectedFlute();
+  const data = {
+    app: 'flute-coach practice log',
+    exportedAt: new Date().toISOString(),
+    flute: flute ? { name: flute.name, homeMidi: flute.homeMidi, fingerings: flute.fingerings.map((f) => ({ ...f, hz: Math.round(fingeringHz(flute, f) * 100) / 100 })) } : null,
+    summary: summarizePractice(practiceEntries),
+    entries: practiceEntries,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `flute-practice-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function clearPracticeData() {
+  if (!practiceEntries.length) return;
+  if (app.pendingDelete !== 'practice') {
+    app.pendingDelete = 'practice';
+    toast('Press Clear again to delete the recorded practice data.');
+    setTimeout(() => app.pendingDelete === 'practice' && (app.pendingDelete = null), 4000);
+    return;
+  }
+  app.pendingDelete = null;
+  practiceEntries = [];
+  localStorage.removeItem(PRACTICE_KEY);
+  renderPracticeData();
 }
 
 // Keep a phone's screen awake while the app listens: the student's hands are
@@ -1255,6 +1353,9 @@ function wire() {
     selectFlute(flute.id);
   });
   $('song-form').addEventListener('submit', submitSong);
+  $('practice-download').addEventListener('click', downloadPracticeData);
+  $('practice-clear').addEventListener('click', clearPracticeData);
+  renderPracticeData();
   $('song-form').addEventListener('input', songPreview);
 }
 

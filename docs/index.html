@@ -411,6 +411,14 @@
       </div>
       <p class="credit" id="best-score" hidden></p>
       <div class="sheet" id="sheet"></div>
+      <div class="calibrate" id="practice-data">
+        <h2>My practice data</h2>
+        <p class="hint" id="practice-count"></p>
+        <div class="row">
+          <button class="btn primary" id="practice-download">Download my practice data</button>
+          <button class="btn quiet" id="practice-clear">Clear</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1842,6 +1850,77 @@ function safeLocalStorage() {
   }
 }
 
+// ---- src/practice-log.js ----
+// Practice log: while the student plays a song, every note they play is
+// written down with the note the app expected, how far off it was (cents)
+// and how loud it was (a stand-in for how hard they blew). The log can be
+// downloaded as a file, so the app can later be tuned to how this student
+// really plays. Pure: practiceLogFeed() returns a new state plus new entries.
+
+
+const PRACTICE_LOG_LIMIT = 20000;
+
+function createPracticeLog() {
+  return { seg: createSegmenter(), frames: [] };
+}
+
+/**
+ * @param event { time, hz, level } from the listener
+ * @param context what the app wanted at this moment, or null when it wanted nothing:
+ *   { mode, index, expectedHz, letter, step, toleranceCents, holes }
+ * @returns { state, entries } entries are notes that just ended
+ */
+function practiceLogFeed(state, event, context) {
+  const frames = [...state.frames, { time: event.time, level: event.level, context }].filter((f) => event.time - f.time < 10000);
+  const out = segmentFeed(state.seg, event);
+  const entries = out.notes.map((played) => practiceEntry(played, frames)).filter(Boolean);
+  return { state: { seg: out.state, frames }, entries };
+}
+
+function practiceEntry(played, frames) {
+  const inside = frames.filter((f) => f.time >= played.start && f.time <= played.end);
+  if (inside.length === 0) return null;
+  // What the app wanted is read at the note's middle: by its end the lesson may already have moved on.
+  const middle = (played.start + played.end) / 2;
+  const at = inside.reduce((best, f) => (Math.abs(f.time - middle) < Math.abs(best.time - middle) ? f : best));
+  const ctx = at.context;
+  if (!ctx) return null;
+  const levels = inside.map((f) => f.level).sort((a, b) => a - b);
+  return {
+    at: new Date().toISOString(),
+    mode: ctx.mode,
+    index: ctx.index,
+    expected: ctx.letter,
+    step: ctx.step,
+    holes: ctx.holes,
+    expectedHz: round(ctx.expectedHz, 2),
+    playedHz: round(played.hz, 2),
+    cents: round(pitchClassCents(played.hz, ctx.expectedHz), 1),
+    toleranceCents: ctx.toleranceCents,
+    ms: Math.round(played.end - played.start),
+    level: round(levels[levels.length >> 1], 4),
+    peak: round(levels[levels.length - 1], 4),
+  };
+}
+
+/** Per expected note: how many times played and the median cents off. */
+function summarizePractice(entries) {
+  const groups = new Map();
+  for (const e of entries) {
+    if (!groups.has(e.expected)) groups.set(e.expected, []);
+    groups.get(e.expected).push(e.cents);
+  }
+  return [...groups].map(([expected, cents]) => {
+    const sorted = [...cents].sort((a, b) => a - b);
+    return { expected, count: cents.length, medianCents: sorted[sorted.length >> 1] };
+  });
+}
+
+function round(x, places) {
+  const f = 10 ** places;
+  return Math.round(x * f) / f;
+}
+
 // ---- src/ui/flute-svg.js ----
 // Draws a side-blown bamboo flute with six finger holes as an SVG string.
 // Covered holes are light blue, open holes black; holes that change from the
@@ -2887,12 +2966,109 @@ function toggleMic(stateAtPress = app.mic.state) {
 function onPitch(event) {
   if (event.time < app.mutedUntil || app.rec.state === 'recording') return;
   if (app.tab === 'play') {
+    logPractice(event);
     if (app.perf) onPerformancePitch(event);
     else if (app.playAlong) onPlayAlongPitch(event);
     else onLessonPitch(event);
   } else if (app.tab === 'teach') {
     onTeachPitch(event);
   }
+}
+
+// ---------- practice data (what was played vs what was expected) ----------
+
+const PRACTICE_KEY = 'flute-coach:practice-log';
+let practiceLog = createPracticeLog();
+let practiceEntries = loadPracticeEntries();
+
+function loadPracticeEntries() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PRACTICE_KEY) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The note the app wants right now on the Play tab, in whichever mode. */
+function practiceContext() {
+  let mode = 'learn';
+  let note = app.lesson && !app.lesson.done ? currentNote(app.lesson) : null;
+  if (app.perf) {
+    mode = 'song';
+    note = app.perf.state.done ? null : app.perf.state.notes[app.perf.state.index];
+  } else if (app.playAlong) {
+    mode = 'playalong';
+    note = app.playAlong.windows[app.playAlong.current]?.note ?? null;
+  }
+  if (!note) return null;
+  return {
+    mode,
+    index: note.index,
+    expectedHz: note.targetHz,
+    letter: noteLetter(note),
+    step: note.step,
+    toleranceCents: note.toleranceCents ?? null,
+    holes: note.fingering?.holes ? note.fingering.holes.join('') + (note.fingering.overblow ? '+' : '') : null,
+  };
+}
+
+function logPractice(event) {
+  const out = practiceLogFeed(practiceLog, event, practiceContext());
+  practiceLog = out.state;
+  if (out.entries.length === 0) return;
+  const flute = selectedFlute();
+  for (const e of out.entries) practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
+  if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
+  try {
+    localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
+  } catch {
+    // storage full: keep logging in memory, the download still has it all
+  }
+  renderPracticeData();
+}
+
+function renderPracticeData() {
+  const count = $('practice-count');
+  if (!count) return;
+  const n = practiceEntries.length;
+  const summary = summarizePractice(practiceEntries.slice(-200))
+    .map((s) => `${s.expected} ${s.medianCents > 0 ? '+' : ''}${Math.round(s.medianCents)}`)
+    .join(' · ');
+  count.textContent = n
+    ? `${n} notes recorded. Recently, cents off per note (+ is high): ${summary}`
+    : 'Nothing recorded yet. Play on the Play a song tab and every note is written down.';
+}
+
+function downloadPracticeData() {
+  const flute = selectedFlute();
+  const data = {
+    app: 'flute-coach practice log',
+    exportedAt: new Date().toISOString(),
+    flute: flute ? { name: flute.name, homeMidi: flute.homeMidi, fingerings: flute.fingerings.map((f) => ({ ...f, hz: Math.round(fingeringHz(flute, f) * 100) / 100 })) } : null,
+    summary: summarizePractice(practiceEntries),
+    entries: practiceEntries,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `flute-practice-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function clearPracticeData() {
+  if (!practiceEntries.length) return;
+  if (app.pendingDelete !== 'practice') {
+    app.pendingDelete = 'practice';
+    toast('Press Clear again to delete the recorded practice data.');
+    setTimeout(() => app.pendingDelete === 'practice' && (app.pendingDelete = null), 4000);
+    return;
+  }
+  app.pendingDelete = null;
+  practiceEntries = [];
+  localStorage.removeItem(PRACTICE_KEY);
+  renderPracticeData();
 }
 
 // Keep a phone's screen awake while the app listens: the student's hands are
@@ -3397,6 +3573,9 @@ function wire() {
     selectFlute(flute.id);
   });
   $('song-form').addEventListener('submit', submitSong);
+  $('practice-download').addEventListener('click', downloadPracticeData);
+  $('practice-clear').addEventListener('click', clearPracticeData);
+  renderPracticeData();
   $('song-form').addEventListener('input', songPreview);
 }
 
