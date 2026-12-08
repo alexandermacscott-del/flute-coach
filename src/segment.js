@@ -2,7 +2,7 @@
 // Pure: segmentFeed() returns a new state plus any notes that just ended.
 //
 // A played note is a steady pitch held at least MIN_NOTE_MS. It ends when the
-// sound stops, when loudness falls under half its peak (re-tonguing between
+// sound stops, when loudness falls under 70% of its peak (re-tonguing between
 // repeated notes), or when the pitch moves more than CHANGE_CENTS for
 // CHANGE_MS (a slur to the next note). Its pitch is the median of its middle
 // half, so the wobbly attack and release don't count.
@@ -13,8 +13,9 @@ export const SEGMENT_DEFAULTS = {
   minNoteMs: 120,
   changeCents: 50,
   changeMs: 80,
-  dipRatio: 0.5, // loudness under this share of the note's peak ends it
-  riseRatio: 0.75, // after a dip, a new note starts once loudness is back over this share
+  dipRatio: 0.7, // loudness under this share of the note's peak ends it (a soft re-tongue)
+  riseRatio: 0.85, // after a dip, a new note starts once loudness is back over this share of the old peak,
+  reattackRatio: 1.25, // or has risen this much from the bottom of the dip (a softer next note)
   settleMs: 60, // ignore loudness dips in a note's attack
   gapMs: 50, // a dropout shorter than this (the detector lost the note for a moment) does not end it
 };
@@ -37,7 +38,8 @@ export function segmentFeed(state, event) {
     if (current && current.silentSince == null) {
       return { state: { ...state, current: { ...current, silentSince: event.time } }, notes };
     }
-    if (current && event.time - current.silentSince < o.gapMs) return { state, notes };
+    // A short dropout while still loud is the detector losing the note; a quiet one is a re-tongue.
+    if (current && event.time - current.silentSince < o.gapMs && event.level >= current.peak * o.dipRatio) return { state, notes };
     if (current) pushNote(notes, current, current.silentSince, o);
     return { state: { ...state, current: null, waitRise: null }, notes };
   }
@@ -45,7 +47,10 @@ export function segmentFeed(state, event) {
 
   // After a re-tongue dip, wait until the sound comes back up before starting again.
   if (waitRise != null) {
-    if (event.level < waitRise * o.riseRatio) return { state, notes };
+    const low = Math.min(waitRise.low, event.level);
+    if (event.level < Math.min(waitRise.peak * o.riseRatio, low * o.reattackRatio)) {
+      return { state: { ...state, waitRise: { ...waitRise, low } }, notes };
+    }
     waitRise = null;
   }
 
@@ -57,7 +62,7 @@ export function segmentFeed(state, event) {
   const settled = event.time - current.start >= o.settleMs;
   if (settled && event.level < current.peak * o.dipRatio) {
     pushNote(notes, current, event.time, o);
-    return { state: { ...state, current: null, waitRise: current.peak }, notes };
+    return { state: { ...state, current: null, waitRise: { peak: current.peak, low: event.level } }, notes };
   }
 
   // Pitch moved away and stayed away: the next note began where it first moved.

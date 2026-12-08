@@ -4,7 +4,7 @@
 // A note counts once it is held within its toleranceCents (set per note by the
 // fit, else the lesson default) for holdMs, in any octave. When the next
 // note has the same pitch, the student must stop or re-tongue between them
-// (silence, or loudness dropping to under half its peak) so one long note is
+// (silence, or loudness dropping under 70% of its peak, a soft re-tongue) so one long note is
 // not counted twice.
 //
 // Moving on (giveUpMs): a student who keeps playing but never lands the note
@@ -14,7 +14,7 @@
 
 import { pitchClassCents } from './music.js';
 
-export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.5, giveUpMs: null };
+export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null };
 export const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
 const MAX_FRAME_GAP_MS = 100;
 
