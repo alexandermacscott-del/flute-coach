@@ -54,7 +54,7 @@ export async function startListening(onPitch, onState = () => {}) {
   if (track) track.onended = () => document.visibilityState === 'visible' && onState('ended');
 
   const frame = new Float32Array(FRAME_SIZE);
-  const smoother = createSmoother();
+  const smoother = createSmoother(3); // a short smoother: steadier pitch without lagging behind
   const analyse = () => {
     analyser.getFloatTimeDomainData(frame);
     onPitch({ time: performance.now(), ...analyseFrame(frame, ctx.sampleRate, smoother) });
@@ -65,8 +65,22 @@ export async function startListening(onPitch, onState = () => {}) {
   let rafId = 0;
   let ticker = null;
   if (ctx.createScriptProcessor) {
+    // Ticks that pile up while the page is busy (drawing the sheet, saving)
+    // are merged into one: the analyser always holds the newest sound, so
+    // working through old ticks would only make the app fall behind.
+    // A message port, not setTimeout: timers are slowed down in covered windows.
+    let due = false;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      due = false;
+      analyse();
+    };
     ticker = ctx.createScriptProcessor(1024, 1, 1);
-    ticker.onaudioprocess = analyse;
+    ticker.onaudioprocess = () => {
+      if (due) return;
+      due = true;
+      channel.port2.postMessage(0);
+    };
     source.connect(ticker);
     ticker.connect(ctx.destination);
   } else {

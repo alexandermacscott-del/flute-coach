@@ -14,7 +14,7 @@
 
 import { pitchClassCents } from './music.js';
 
-export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null };
+export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0 };
 export const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
 const MAX_FRAME_GAP_MS = 100;
 
@@ -61,7 +61,13 @@ export function feed(state, event) {
   const gap = state.lastTime == null ? 0 : Math.max(0, Math.min(MAX_FRAME_GAP_MS, event.time - state.lastTime));
   state = { ...state, lastTime: event.time };
 
+  // A wobble: a moment out of tune (or unclear) in the middle of holding the
+  // right note does not restart the hold, as long as it is shorter than wobbleMs.
+  const wobbling = (sounding) => sounding && state.heldSince != null && !state.needRelease
+    && event.time - (state.offSince ?? event.time) < state.options.wobbleMs;
+
   if (event.hz == null) {
+    if (wobbling(event.level >= SOUNDING_LEVEL)) return { ...state, offSince: state.offSince ?? event.time };
     const quiet = { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
     return event.level >= SOUNDING_LEVEL ? tried(quiet, gap) : quiet;
   }
@@ -80,10 +86,12 @@ export function feed(state, event) {
     const heldSince = state.heldSince ?? event.time;
     const peakLevel = Math.max(state.peakLevel, event.level);
     if (event.time - heldSince < holdMs) {
-      return { ...state, ...heard, heldSince, peakLevel, wrongSince: null, wrongCounted: false, needRelease: false };
+      return { ...state, ...heard, heldSince, offSince: null, peakLevel, wrongSince: null, wrongCounted: false, needRelease: false };
     }
     return advance({ ...state, ...heard, peakLevel });
   }
+
+  if (wobbling(true)) return { ...state, ...heard, offSince: state.offSince ?? event.time };
 
   // Still sounding the note just played: that is the tail of a right note, not a mistake.
   const previous = state.notes[state.index - 1];
@@ -160,5 +168,5 @@ function advance(state) {
 }
 
 function resetAttempt(state) {
-  return { ...state, heldSince: null, wrongSince: null, wrongCounted: false, peakLevel: 0 };
+  return { ...state, heldSince: null, offSince: null, wrongSince: null, wrongCounted: false, peakLevel: 0 };
 }

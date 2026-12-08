@@ -1005,7 +1005,7 @@ function better(a, b, previous) {
 // note is counted in skipped. Off (null) unless asked for.
 
 
-const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null };
+const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0 };
 const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
 const MAX_FRAME_GAP_MS = 100;
 
@@ -1052,7 +1052,13 @@ function feed(state, event) {
   const gap = state.lastTime == null ? 0 : Math.max(0, Math.min(MAX_FRAME_GAP_MS, event.time - state.lastTime));
   state = { ...state, lastTime: event.time };
 
+  // A wobble: a moment out of tune (or unclear) in the middle of holding the
+  // right note does not restart the hold, as long as it is shorter than wobbleMs.
+  const wobbling = (sounding) => sounding && state.heldSince != null && !state.needRelease
+    && event.time - (state.offSince ?? event.time) < state.options.wobbleMs;
+
   if (event.hz == null) {
+    if (wobbling(event.level >= SOUNDING_LEVEL)) return { ...state, offSince: state.offSince ?? event.time };
     const quiet = { ...resetAttempt(state), needRelease: false, lastHeardHz: null, lastCents: null };
     return event.level >= SOUNDING_LEVEL ? tried(quiet, gap) : quiet;
   }
@@ -1071,10 +1077,12 @@ function feed(state, event) {
     const heldSince = state.heldSince ?? event.time;
     const peakLevel = Math.max(state.peakLevel, event.level);
     if (event.time - heldSince < holdMs) {
-      return { ...state, ...heard, heldSince, peakLevel, wrongSince: null, wrongCounted: false, needRelease: false };
+      return { ...state, ...heard, heldSince, offSince: null, peakLevel, wrongSince: null, wrongCounted: false, needRelease: false };
     }
     return advance({ ...state, ...heard, peakLevel });
   }
+
+  if (wobbling(true)) return { ...state, ...heard, offSince: state.offSince ?? event.time };
 
   // Still sounding the note just played: that is the tail of a right note, not a mistake.
   const previous = state.notes[state.index - 1];
@@ -1151,7 +1159,7 @@ function advance(state) {
 }
 
 function resetAttempt(state) {
-  return { ...state, heldSince: null, wrongSince: null, wrongCounted: false, peakLevel: 0 };
+  return { ...state, heldSince: null, offSince: null, wrongSince: null, wrongCounted: false, peakLevel: 0 };
 }
 
 // ---- src/segment.js ----
@@ -1654,7 +1662,7 @@ async function startListening(onPitch, onState = () => {}) {
   if (track) track.onended = () => document.visibilityState === 'visible' && onState('ended');
 
   const frame = new Float32Array(FRAME_SIZE);
-  const smoother = createSmoother();
+  const smoother = createSmoother(3); // a short smoother: steadier pitch without lagging behind
   const analyse = () => {
     analyser.getFloatTimeDomainData(frame);
     onPitch({ time: performance.now(), ...analyseFrame(frame, ctx.sampleRate, smoother) });
@@ -1665,8 +1673,22 @@ async function startListening(onPitch, onState = () => {}) {
   let rafId = 0;
   let ticker = null;
   if (ctx.createScriptProcessor) {
+    // Ticks that pile up while the page is busy (drawing the sheet, saving)
+    // are merged into one: the analyser always holds the newest sound, so
+    // working through old ticks would only make the app fall behind.
+    // A message port, not setTimeout: timers are slowed down in covered windows.
+    let due = false;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      due = false;
+      analyse();
+    };
     ticker = ctx.createScriptProcessor(1024, 1, 1);
-    ticker.onaudioprocess = analyse;
+    ticker.onaudioprocess = () => {
+      if (due) return;
+      due = true;
+      channel.port2.postMessage(0);
+    };
     source.connect(ticker);
     ticker.connect(ctx.destination);
   } else {
@@ -2381,7 +2403,9 @@ function toast(message) {
 const HINT_DELAY_MS = 350;
 const RESULT_HINT_MS = 12000; // keep a recording or play-along result on screen this long
 const METER_RANGE_CENTS = 100;
-const GIVE_UP_MS = 4000; // Learn: after this much playing without landing a note, move on
+// Learn: count a note after 200 ms in tune (a wobble under 120 ms is forgiven),
+// and move on after 4 s of playing without landing it.
+const LEARN_OPTIONS = { holdMs: 200, wobbleMs: 120, giveUpMs: 4000 };
 const HOME_NOTE_CHOICES = Array.from({ length: 30 }, (_, i) => 55 + i); // G3 to C6
 const STEP_NAMES = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
 const TABS = ['play', 'teach', 'songs'];
@@ -2535,7 +2559,7 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { giveUpMs: GIVE_UP_MS }) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, LEARN_OPTIONS) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
 }
@@ -3171,13 +3195,26 @@ function logPractice(event) {
   const flute = selectedFlute();
   for (const e of out.entries) practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
   if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
+  savePracticeSoon();
+  renderPracticeData();
+}
+
+// Saving thousands of notes takes a moment, so it waits for a pause in playing
+// (and happens at once if the page is closed) instead of after every note.
+let practiceSaveTimer = 0;
+function savePracticeSoon() {
+  clearTimeout(practiceSaveTimer);
+  practiceSaveTimer = setTimeout(savePracticeNow, 4000);
+}
+function savePracticeNow() {
+  clearTimeout(practiceSaveTimer);
   try {
     localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
   } catch {
     // storage full: keep logging in memory, the download still has it all
   }
-  renderPracticeData();
 }
+window.addEventListener('pagehide', savePracticeNow);
 
 function renderPracticeData() {
   const count = $('practice-count');

@@ -126,3 +126,23 @@ test('a whole played note in tune counts when it ends, even if it never held ste
   assert.equal(repeat.index, 2);
   assert.equal(repeat.needRelease, false);
 });
+
+test('wobbleMs: a short wobble while holding the right note does not restart the hold', () => {
+  const wobble = (s0) => {
+    let s = s0;
+    s = feedAll(s, hold(DO, 160, 0));
+    s = feedAll(s, hold(DO * 2 ** (80 / 1200), 60, 180)); // a moment sharp
+    s = feed(s, { time: 260, hz: null, level: 0.2 }); // a moment unclear
+    return feedAll(s, hold(DO, 100, 280));
+  };
+  assert.equal(wobble(createLesson(notes, { wobbleMs: 120 })).index, 1);
+  assert.equal(wobble(createLesson(notes)).index, 0); // off by default
+});
+
+test('wobbleMs: a long stretch out of tune still restarts the hold', () => {
+  let s = createLesson(notes, { wobbleMs: 120 });
+  s = feedAll(s, hold(DO, 160, 0));
+  s = feedAll(s, hold(DO * 2 ** (80 / 1200), 200, 180));
+  s = feedAll(s, hold(DO, 100, 400));
+  assert.equal(s.index, 0);
+});

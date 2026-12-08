@@ -30,7 +30,9 @@ import { $, el, toast } from './ui/dom.js';
 const HINT_DELAY_MS = 350;
 const RESULT_HINT_MS = 12000; // keep a recording or play-along result on screen this long
 const METER_RANGE_CENTS = 100;
-const GIVE_UP_MS = 4000; // Learn: after this much playing without landing a note, move on
+// Learn: count a note after 200 ms in tune (a wobble under 120 ms is forgiven),
+// and move on after 4 s of playing without landing it.
+const LEARN_OPTIONS = { holdMs: 200, wobbleMs: 120, giveUpMs: 4000 };
 const HOME_NOTE_CHOICES = Array.from({ length: 30 }, (_, i) => 55 + i); // G3 to C6
 const STEP_NAMES = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
 const TABS = ['play', 'teach', 'songs'];
@@ -184,7 +186,7 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { giveUpMs: GIVE_UP_MS }) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, LEARN_OPTIONS) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
 }
@@ -820,13 +822,26 @@ function logPractice(event) {
   const flute = selectedFlute();
   for (const e of out.entries) practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
   if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
+  savePracticeSoon();
+  renderPracticeData();
+}
+
+// Saving thousands of notes takes a moment, so it waits for a pause in playing
+// (and happens at once if the page is closed) instead of after every note.
+let practiceSaveTimer = 0;
+function savePracticeSoon() {
+  clearTimeout(practiceSaveTimer);
+  practiceSaveTimer = setTimeout(savePracticeNow, 4000);
+}
+function savePracticeNow() {
+  clearTimeout(practiceSaveTimer);
   try {
     localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
   } catch {
     // storage full: keep logging in memory, the download still has it all
   }
-  renderPracticeData();
 }
+window.addEventListener('pagehide', savePracticeNow);
 
 function renderPracticeData() {
   const count = $('practice-count');
