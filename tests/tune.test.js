@@ -34,3 +34,18 @@ test('tuning again from the same notes changes nothing more', () => {
   const once = tuneFromPractice(flute, entries).flute;
   assert.equal(tuneFromPractice(once, entries).changes.length, 0);
 });
+
+test('a whole flute played about a semitone sharp is retuned, steps kept', () => {
+  const sharpBy = { '111111': 45, '111110': 110, '111100': 90, '111000': 107 };
+  const entries = [];
+  for (const [holes, cents] of Object.entries(sharpBy)) {
+    const f = findFingering(flute, holes.split('').map(Number));
+    for (const jitter of [-10, 0, 10]) entries.push({ flute: 'Flute 1', holes, expectedHz: fingeringHz(flute, f), cents: cents + jitter });
+    entries.push({ flute: 'Flute 1', holes, expectedHz: fingeringHz(flute, f), cents: -300 }); // a slip onto another note
+  }
+  const { flute: tuned, shiftCents, changes } = tuneFromPractice(flute, entries);
+  assert.equal(changes.length, 4);
+  assert.ok(shiftCents > 80 && shiftCents < 110);
+  for (const f of tuned.fingerings) assert.equal(f.step, flute.fingerings.find((g) => g.id === f.id).step);
+  assert.equal(tuned.homeMidi, flute.homeMidi + 1); // untaught notes move with the flute
+});

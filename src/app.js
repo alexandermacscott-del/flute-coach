@@ -834,7 +834,9 @@ function savePracticeSoon() {
   practiceSaveTimer = setTimeout(savePracticeNow, 4000);
 }
 function savePracticeNow() {
+  if (!practiceSaveTimer) return; // nothing new since the last save
   clearTimeout(practiceSaveTimer);
+  practiceSaveTimer = 0;
   try {
     localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
   } catch {
@@ -876,7 +878,7 @@ function downloadPracticeData() {
 async function tuneToMyPlaying() {
   const flute = selectedFlute();
   if (!flute) return;
-  const { flute: tuned, changes } = tuneFromPractice(flute, practiceEntries);
+  const { flute: tuned, changes, shiftCents } = tuneFromPractice(flute, practiceEntries);
   if (changes.length === 0) {
     toast('Nothing to change yet: play each note a few more times first.');
     return;
@@ -885,7 +887,10 @@ async function tuneToMyPlaying() {
   refitLesson(true);
   renderAll();
   const list = changes.map((c) => `${letterName(c.toHz)} ${c.cents > 0 ? '+' : ''}${c.cents}`).join(', ');
-  toast(`Tuned ${flute.name} to how you play: ${list} cents.`);
+  const overall = Math.abs(shiftCents) >= 50
+    ? ` Overall you play about ${Math.abs(shiftCents) >= 80 ? 'a half step' : 'a quarter step'} ${shiftCents > 0 ? 'high' : 'low'}, so the app now expects that.`
+    : '';
+  toast(`Tuned ${flute.name} to how you play (${list} cents).${overall}`);
 }
 
 function clearPracticeData() {
