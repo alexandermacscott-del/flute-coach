@@ -12,11 +12,11 @@ const cents = (hz, c) => hz * 2 ** (c / 1200);
 const FRAME = 1000 / 60;
 
 /** Pitch events for a take: [{ hz|null, ms, level? }] in order. */
-function take(parts) {
+function take(parts) { // keepLevel: a dropout where the sound stays loud (the detector lost the note)
   const events = [];
   let t = 0;
-  for (const { hz, ms, level = 0.1 } of parts) {
-    for (const end = t + ms; t < end; t += FRAME) events.push({ time: t, hz, level: hz ? level : 0 });
+  for (const { hz, ms, level = 0.1, keepLevel = false } of parts) {
+    for (const end = t + ms; t < end; t += FRAME) events.push({ time: t, hz, level: hz || keepLevel ? level : 0 });
   }
   return events;
 }
@@ -140,4 +140,19 @@ test('finishing early marks the rest missed', () => {
   const score = scorePerformance(s);
   assert.equal(score.right, 5);
   assert.equal(score.missed, score.total - 5);
+});
+
+test('a dropout of a frame or two inside a note does not split it', () => {
+  const notes = segmentAll(take([gap, { hz: 440, ms: 200 }, { hz: null, ms: 30, keepLevel: true }, { hz: 440, ms: 200 }, gap]));
+  assert.equal(notes.length, 1);
+});
+
+test('a soft re-tongue (loudness dips to 60%) splits a repeated note', () => {
+  const notes = segmentAll(take([gap, { hz: 440, ms: 400 }, { hz: 440, ms: 50, level: 0.06 }, { hz: 440, ms: 400 }, gap]));
+  assert.equal(notes.length, 2);
+});
+
+test('a softer next note after a re-tongue still starts', () => {
+  const notes = segmentAll(take([gap, { hz: 440, ms: 400 }, { hz: 440, ms: 50, level: 0.03 }, { hz: 440, ms: 400, level: 0.05 }, gap]));
+  assert.equal(notes.length, 2);
 });

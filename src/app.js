@@ -10,7 +10,7 @@ import { PIECES } from './songs/jingle-bells.js';
 import { newSongId, parseSong, songFromRecord } from './songs/parse.js';
 import { STARTER_FLUTES } from './starter-flutes.js';
 import { fitSong } from './fit.js';
-import { createLesson, currentNote, feed, jumpTo, toleranceOf } from './lesson.js';
+import { createLesson, currentNote, feed, feedPlayed, jumpTo, toleranceOf } from './lesson.js';
 import { createSegmenter, segmentAll, segmentFeed, segmentFlush } from './segment.js';
 import { judgeNote, letterName } from './judge.js';
 import { createPerformance, finishPerformance, performanceFeed, scorePerformance } from './performance.js';
@@ -21,6 +21,9 @@ import { pitchTrack } from './pitch/track.js';
 import { playSequence, playTone } from './synth.js';
 import { startRecording } from './recorder.js';
 import { openStore } from './store.js';
+import { tuneFromPractice } from './tune.js';
+import { breathAdjust, breathFeed, breathFromHistory, createBreath } from './breath.js';
+import { createPracticeLog, practiceLogFeed, summarizePractice, PRACTICE_LOG_LIMIT } from './practice-log.js';
 import { fluteSvg, holesText } from './ui/flute-svg.js';
 import { layoutRows, staffInfo, staffRowSvg } from './ui/staff.js';
 import { $, el, toast } from './ui/dom.js';
@@ -28,6 +31,9 @@ import { $, el, toast } from './ui/dom.js';
 const HINT_DELAY_MS = 350;
 const RESULT_HINT_MS = 12000; // keep a recording or play-along result on screen this long
 const METER_RANGE_CENTS = 100;
+// Learn: count a note after 200 ms in tune (a wobble under 120 ms is forgiven),
+// and move on after 4 s of playing without landing it.
+const LEARN_OPTIONS = { holdMs: 200, wobbleMs: 120, giveUpMs: 4000 };
 const HOME_NOTE_CHOICES = Array.from({ length: 30 }, (_, i) => 55 + i); // G3 to C6
 const STEP_NAMES = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
 const TABS = ['play', 'teach', 'songs'];
@@ -40,6 +46,7 @@ const app = {
   tab: 'play',
   pieceId: 'jingle-bells',
   bpm: 60,
+  easy: true, // Learn: any steady note moves on (lesson.js anyNote)
   fit: null,
   lesson: null,
   mic: { state: 'starting', listener: null, error: '' },
@@ -50,6 +57,9 @@ const app = {
   hintHeldUntil: 0, // live hints wait while a result is showing
   pendingDelete: null,
   rec: { state: 'idle', handle: null, blob: null, url: '', startIndex: 0, startedAt: 0, timer: 0 },
+  lessonSeg: createSegmenter(), // Learn: whole played notes, see onLessonPitch
+  lessonFrames: [], // Learn: lesson index at each recent frame
+  breath: null, // listening adjusted to the player's breath (breath.js); set by resetBreath()
   perf: null, // Play the song: { state (performance.js), seg (segment.js) }
   verdicts: null, // colours on the sheet: one verdict (or null) per song note
   staff: null, // the fitted song laid out for the staff (ui/staff.js)
@@ -67,7 +77,7 @@ function loadPrefs() {
 }
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm, easy: app.easy }));
   } catch {
     // storage blocked: preferences just aren't remembered
   }
@@ -179,9 +189,10 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { ...LEARN_OPTIONS, anyNote: app.easy }) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
+  resetBreath();
 }
 
 function noteName(note) {
@@ -220,12 +231,28 @@ function renderHearing(event) {
 function onLessonPitch(event) {
   if (!app.lesson || app.lesson.done) return;
   const before = app.lesson.index;
+  const skippedBefore = app.lesson.skipped;
+  const lastCents = app.lesson.lastCents;
   app.lesson = feed(app.lesson, event);
+  // Also judge each whole played note when it ends: a wobbly note that never
+  // held steady for long enough still counts if it was right overall.
+  app.lessonFrames = [...app.lessonFrames.filter((f) => event.time - f.time < 10000), { time: event.time, index: before }];
+  const out = segmentFeed(app.lessonSeg, event);
+  app.lessonSeg = out.state;
+  for (const played of out.notes) {
+    const startFrame = app.lessonFrames.find((f) => f.time >= played.start);
+    if (startFrame && app.lesson.index === before) app.lesson = feedPlayed(app.lesson, played, startFrame.index);
+  }
   if (app.lesson.index !== before) {
-    playTone(1568, 0.06); // quiet tick: "got it"
+    const skipped = app.lesson.skipped !== skippedBefore;
+    if (!skipped) playTone(1568, 0.06); // quiet tick: "got it"
     app.hintHeldUntil = 0; // playing on moves past any result message
     renderStage();
     renderSheetState();
+    if (skipped) {
+      const off = lastCents == null ? 'I could not hear a clear note.' : `It sounded ${Math.abs(Math.round(lastCents))} cents ${lastCents > 0 ? 'high' : 'low'}.`;
+      showHint(`Moving on to the next note. ${off}`, 'info', 3000);
+    }
   } else {
     renderMeter($('learn-meter'), app.lesson.lastCents, toleranceOf(app.lesson));
     renderHint(event);
@@ -745,12 +772,198 @@ function toggleMic(stateAtPress = app.mic.state) {
 function onPitch(event) {
   if (event.time < app.mutedUntil || app.rec.state === 'recording') return;
   if (app.tab === 'play') {
-    if (app.perf) onPerformancePitch(event);
-    else if (app.playAlong) onPlayAlongPitch(event);
-    else onLessonPitch(event);
+    logPractice(event); // the log keeps what was really played
+    const heard = { ...event, hz: breathAdjust(app.breath, event.hz) };
+    if (app.perf) onPerformancePitch(heard);
+    else if (app.playAlong) onPlayAlongPitch(heard);
+    else onLessonPitch(heard);
   } else if (app.tab === 'teach') {
     onTeachPitch(event);
   }
+}
+
+// ---------- practice data (what was played vs what was expected) ----------
+
+const PRACTICE_KEY = 'flute-coach:practice-log';
+let practiceLog = createPracticeLog();
+let practiceEntries = loadPracticeEntries();
+
+function loadPracticeEntries() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PRACTICE_KEY) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Start the breath adjustment from this flute's practice history: only notes
+ * played since the flute was last changed (taught or tuned), because those
+ * were judged against the pitches it has now.
+ */
+function resetBreath() {
+  const flute = selectedFlute();
+  if (!flute) {
+    app.breath = createBreath();
+    return;
+  }
+  const since = flute.updatedAt ?? 0;
+  const cents = practiceEntries
+    .filter((e) => e.flute === flute.name && (!e.at || Date.parse(e.at) > since))
+    .map((e) => e.cents);
+  app.breath = breathFromHistory(cents);
+  renderPracticeData();
+}
+
+/** The note the app wants right now on the Play tab, in whichever mode. */
+function practiceContext() {
+  let mode = 'learn';
+  let note = app.lesson && !app.lesson.done ? currentNote(app.lesson) : null;
+  if (app.perf) {
+    mode = 'song';
+    note = app.perf.state.done ? null : app.perf.state.notes[app.perf.state.index];
+  } else if (app.playAlong) {
+    mode = 'playalong';
+    note = app.playAlong.windows[app.playAlong.current]?.note ?? null;
+  }
+  if (!note) return null;
+  return {
+    mode,
+    index: note.index,
+    expectedHz: note.targetHz,
+    letter: noteLetter(note),
+    step: note.step,
+    toleranceCents: note.toleranceCents ?? null,
+    holes: note.fingering?.holes ? note.fingering.holes.join('') + (note.fingering.overblow ? '+' : '') : null,
+  };
+}
+
+function logPractice(event) {
+  const out = practiceLogFeed(practiceLog, event, practiceContext());
+  practiceLog = out.state;
+  if (out.entries.length === 0) return;
+  const flute = selectedFlute();
+  for (const e of out.entries) {
+    practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
+    app.breath = breathFeed(app.breath, e.cents);
+  }
+  if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
+  savePracticeSoon();
+  renderPracticeData();
+}
+
+// Saving thousands of notes takes a moment, so it waits for a pause in playing
+// (and happens at once if the page is closed) instead of after every note.
+let practiceSaveTimer = 0;
+function savePracticeSoon() {
+  clearTimeout(practiceSaveTimer);
+  practiceSaveTimer = setTimeout(savePracticeNow, 4000);
+}
+function savePracticeNow() {
+  if (!practiceSaveTimer) return; // nothing new since the last save
+  clearTimeout(practiceSaveTimer);
+  practiceSaveTimer = 0;
+  try {
+    localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceEntries));
+  } catch {
+    // storage full: keep logging in memory, the download still has it all
+  }
+  sendPracticeToPc();
+}
+
+/**
+ * On the PC, the app's own little server (windows/server.py) keeps a copy of
+ * the practice data in practice-log.json next to the app, so it can be looked
+ * at without downloading anything. Elsewhere (phones, GitHub Pages) this does
+ * nothing.
+ */
+function sendPracticeToPc(beacon = false) {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  const body = JSON.stringify(practiceExport());
+  if (beacon && navigator.sendBeacon) navigator.sendBeacon('/practice-log', new Blob([body], { type: 'application/json' }));
+  else fetch('/practice-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
+}
+window.addEventListener('pagehide', savePracticeNow);
+
+function renderPracticeData() {
+  const count = $('practice-count');
+  if (!count) return;
+  const n = practiceEntries.length;
+  const summary = summarizePractice(practiceEntries.slice(-200))
+    .map((s) => `${s.expected} ${s.medianCents > 0 ? '+' : ''}${Math.round(s.medianCents)}`)
+    .join(' · ');
+  const shift = app.breath?.offsetCents ?? 0;
+  const adjust = Math.abs(shift) >= 10
+    ? ` The app now listens ${Math.abs(Math.round(shift))} cents ${shift > 0 ? 'higher' : 'lower'} to match your breath.`
+    : '';
+  count.textContent = n
+    ? `${n} notes recorded. Recently, cents off per note (+ is high): ${summary}.${adjust}`
+    : 'Nothing recorded yet. Play on the Play a song tab and every note is written down.';
+}
+
+function practiceExport() {
+  const flute = selectedFlute();
+  return {
+    app: 'flute-coach practice log',
+    exportedAt: new Date().toISOString(),
+    flute: flute ? { name: flute.name, homeMidi: flute.homeMidi, fingerings: flute.fingerings.map((f) => ({ ...f, hz: Math.round(fingeringHz(flute, f) * 100) / 100 })) } : null,
+    summary: summarizePractice(practiceEntries),
+    flutes: app.flutes,
+    breathCents: app.breath?.offsetCents ?? 0,
+    easy: app.easy,
+    entries: practiceEntries,
+  };
+}
+
+function downloadPracticeData() {
+  savePracticeSoon();
+  savePracticeNow();
+  const data = practiceExport();
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `flute-practice-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** Retune the selected flute to the pitches this player really makes (see tune.js). */
+async function tuneToMyPlaying() {
+  const flute = selectedFlute();
+  if (!flute) return;
+  const { flute: tuned, changes, shiftCents } = tuneFromPractice(flute, practiceEntries);
+  if (changes.length === 0) {
+    const mine = practiceEntries.filter((e) => e.flute === flute.name).length;
+    toast(mine < 10
+      ? `Only ${mine} notes recorded on ${flute.name} so far: play a few more, then press Tune again.`
+      : Math.abs(shiftCents) < 15
+        ? `${flute.name} already matches how you play (about ${Math.abs(shiftCents)} cents off overall). Nothing to change.`
+        : `Could not tune ${flute.name} from these notes yet: play each note of the song a few more times, then try again.`);
+    return;
+  }
+  await saveFlute(tuned);
+  refitLesson(true);
+  renderAll();
+  const list = changes.map((c) => `${letterName(c.toHz)} ${c.cents > 0 ? '+' : ''}${c.cents}`).join(', ');
+  const overall = Math.abs(shiftCents) >= 50
+    ? ` Overall you play about ${Math.abs(shiftCents) >= 80 ? 'a half step' : 'a quarter step'} ${shiftCents > 0 ? 'high' : 'low'}, so the app now expects that.`
+    : '';
+  toast(`Tuned ${flute.name} to how you play (${list} cents).${overall}`);
+}
+
+function clearPracticeData() {
+  if (!practiceEntries.length) return;
+  if (app.pendingDelete !== 'practice') {
+    app.pendingDelete = 'practice';
+    toast('Press Clear again to delete the recorded practice data.');
+    setTimeout(() => app.pendingDelete === 'practice' && (app.pendingDelete = null), 4000);
+    return;
+  }
+  app.pendingDelete = null;
+  practiceEntries = [];
+  localStorage.removeItem(PRACTICE_KEY);
+  renderPracticeData();
 }
 
 // Keep a phone's screen awake while the app listens: the student's hands are
@@ -1230,6 +1443,13 @@ function wire() {
     savePrefs();
   });
   $('restart-btn').addEventListener('click', restartLesson);
+  $('easy-mode').addEventListener('change', (e) => {
+    app.easy = e.target.checked;
+    savePrefs();
+    refitLesson(true);
+    renderStage();
+    renderSheetState();
+  });
   for (const id of ['sheet', 'stage']) {
     $(id).addEventListener('click', onStaffTap);
     $(id).addEventListener('keydown', onStaffTap);
@@ -1255,6 +1475,10 @@ function wire() {
     selectFlute(flute.id);
   });
   $('song-form').addEventListener('submit', submitSong);
+  $('practice-download').addEventListener('click', downloadPracticeData);
+  $('practice-clear').addEventListener('click', clearPracticeData);
+  $('practice-tune').addEventListener('click', tuneToMyPlaying);
+  renderPracticeData();
   $('song-form').addEventListener('input', songPreview);
 }
 
@@ -1263,6 +1487,8 @@ async function init() {
   startMic(); // the microphone is on from the start; no button needed
   const prefs = loadPrefs();
   app.bpm = Number(prefs.bpm) || app.bpm;
+  app.easy = prefs.easy ?? true; // on until notes are caught reliably (Gama, 2026-12-10)
+  $('easy-mode').checked = app.easy;
   app.store = await openStore();
   try {
     [app.flutes, app.songs] = await Promise.all([app.store.flutes.list(), app.store.songs.list()]);
@@ -1273,6 +1499,7 @@ async function init() {
   app.fluteId = app.flutes.some((f) => f.id === prefs.fluteId) ? prefs.fluteId : app.flutes[0]?.id ?? null;
   resetTeach();
   refitLesson();
+  sendPracticeToPc(); // the PC copy is current from the start
   document.body.dataset.ready = 'true';
   renderAll();
   songPreview();

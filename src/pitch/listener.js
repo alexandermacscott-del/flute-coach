@@ -1,4 +1,4 @@
-// Live microphone listener. Calls onPitch({ time, hz, level }) about 60 times a second.
+// Live microphone listener. Calls onPitch({ time, hz, level }) about 40 times a second.
 
 import { FRAME_SIZE, analyseFrame, createSmoother } from './track.js';
 
@@ -54,20 +54,52 @@ export async function startListening(onPitch, onState = () => {}) {
   if (track) track.onended = () => document.visibilityState === 'visible' && onState('ended');
 
   const frame = new Float32Array(FRAME_SIZE);
-  const smoother = createSmoother();
-  let rafId = 0;
-  const tick = () => {
+  const smoother = createSmoother(3); // a short smoother: steadier pitch without lagging behind
+  const analyse = () => {
     analyser.getFloatTimeDomainData(frame);
     onPitch({ time: performance.now(), ...analyseFrame(frame, ctx.sampleRate, smoother) });
-    rafId = requestAnimationFrame(tick);
   };
-  tick();
+  // Driven by the audio clock, not screen refreshes: browsers stop screen
+  // refreshes when the window is covered or minimised, which would stop the
+  // listening too. The processor outputs silence; it only ticks.
+  let rafId = 0;
+  let ticker = null;
+  if (ctx.createScriptProcessor) {
+    // Ticks that pile up while the page is busy (drawing the sheet, saving)
+    // are merged into one: the analyser always holds the newest sound, so
+    // working through old ticks would only make the app fall behind.
+    // A message port, not setTimeout: timers are slowed down in covered windows.
+    let due = false;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      due = false;
+      analyse();
+    };
+    ticker = ctx.createScriptProcessor(1024, 1, 1);
+    ticker.onaudioprocess = () => {
+      if (due) return;
+      due = true;
+      channel.port2.postMessage(0);
+    };
+    source.connect(ticker);
+    ticker.connect(ctx.destination);
+  } else {
+    const tick = () => {
+      analyse();
+      rafId = requestAnimationFrame(tick);
+    };
+    tick();
+  }
 
   return {
     /** Start audio that the browser held back until a tap. Call from a click. */
     resume: () => ctx.resume(),
     stop() {
       cancelAnimationFrame(rafId);
+      if (ticker) {
+        ticker.onaudioprocess = null;
+        ticker.disconnect();
+      }
       document.removeEventListener('pointerdown', resume);
       document.removeEventListener('keydown', resume);
       document.removeEventListener('visibilitychange', onVisible);

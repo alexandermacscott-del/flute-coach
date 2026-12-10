@@ -378,6 +378,7 @@
         <button class="btn" id="restart-btn">Start over</button>
         <div class="recorder" id="recorder" aria-label="Recorder"></div>
       </div>
+      <label class="hint easy-mode"><input type="checkbox" id="easy-mode"> <strong>Easy mode:</strong> any note you play moves on to the next one, so you can play the whole song through.</label>
 
       <details class="more">
         <summary>More ways to practise</summary>
@@ -400,6 +401,15 @@
       </div>
       <p class="credit" id="best-score" hidden></p>
       <div class="sheet" id="sheet"></div>
+      <div class="calibrate" id="practice-data">
+        <h2>My practice data</h2>
+        <p class="hint" id="practice-count"></p>
+        <div class="row">
+          <button class="btn primary" id="practice-tune">Tune the app to how I play</button>
+          <button class="btn" id="practice-download">Download my practice data</button>
+          <button class="btn quiet" id="practice-clear">Clear</button>
+        </div>
+      </div>
     </div>
   </section>
 

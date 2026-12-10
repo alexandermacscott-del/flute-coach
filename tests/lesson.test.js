@@ -92,3 +92,70 @@ test('holding on to the previous note is not counted as a mistake', () => {
   assert.equal(s.index, 1);
   assert.equal(s.mistakes, 0);
 });
+
+test('giving up: playing the wrong note long enough moves on and counts a skip', () => {
+  let s = createLesson(notes, { giveUpMs: 1000 });
+  s = feedAll(s, hold(DO * 2 ** (120 / 1200), 900, 0)); // far too high
+  assert.equal(s.index, 0);
+  s = feedAll(s, hold(DO * 2 ** (120 / 1200), 300, 1000)); // a new breath adds up
+  assert.equal(s.index, 1);
+  assert.equal(s.skipped, 1);
+});
+
+test('giving up: sound without a clear note counts too, silence does not', () => {
+  let s = createLesson(notes, { giveUpMs: 1000 });
+  for (let t = 0; t <= 3000; t += 20) s = feed(s, { time: t, hz: null, level: 0.001 });
+  assert.equal(s.index, 0);
+  for (let t = 3020; t <= 4200; t += 20) s = feed(s, { time: t, hz: null, level: 0.05 });
+  assert.equal(s.index, 1);
+});
+
+test('giving up is off unless asked for', () => {
+  const s = feedAll(createLesson(notes), hold(DO * 2 ** (120 / 1200), 5000, 0));
+  assert.equal(s.index, 0);
+});
+
+test('a whole played note in tune counts when it ends, even if it never held steady', async () => {
+  const { feedPlayed } = await import('../src/lesson.js');
+  const s = createLesson(notes);
+  assert.equal(feedPlayed(s, { start: 0, end: 400, hz: DO }, 0).index, 1);
+  assert.equal(feedPlayed(s, { start: 0, end: 400, hz: RE }, 0).index, 0); // wrong note
+  const moved = jumpTo(s, 1);
+  assert.equal(feedPlayed(moved, { start: 0, end: 400, hz: RE }, 0).index, 1); // already counted live
+  const repeat = feedPlayed(moved, { start: 0, end: 400, hz: RE }, 1);
+  assert.equal(repeat.index, 2);
+  assert.equal(repeat.needRelease, false);
+});
+
+test('wobbleMs: a short wobble while holding the right note does not restart the hold', () => {
+  const wobble = (s0) => {
+    let s = s0;
+    s = feedAll(s, hold(DO, 160, 0));
+    s = feedAll(s, hold(DO * 2 ** (80 / 1200), 60, 180)); // a moment sharp
+    s = feed(s, { time: 260, hz: null, level: 0.2 }); // a moment unclear
+    return feedAll(s, hold(DO, 100, 280));
+  };
+  assert.equal(wobble(createLesson(notes, { wobbleMs: 120 })).index, 1);
+  assert.equal(wobble(createLesson(notes)).index, 0); // off by default
+});
+
+test('wobbleMs: a long stretch out of tune still restarts the hold', () => {
+  let s = createLesson(notes, { wobbleMs: 120 });
+  s = feedAll(s, hold(DO, 160, 0));
+  s = feedAll(s, hold(DO * 2 ** (80 / 1200), 200, 180));
+  s = feedAll(s, hold(DO, 100, 400));
+  assert.equal(s.index, 0);
+});
+
+test('anyNote: any steady note moves on; a held note counts once', () => {
+  let s = createLesson(notes, { anyNote: true });
+  s = feedAll(s, hold(600, 400, 0)); // nowhere near DO
+  assert.equal(s.index, 1);
+  s = feedAll(s, hold(600, 600, 420)); // still the same note: not counted again
+  assert.equal(s.index, 1);
+  s = feedAll(s, hold(700, 400, 1040)); // a new pitch: the next note
+  assert.equal(s.index, 2);
+  s = feed(s, { time: 1460, hz: null, level: 0 }); // re-tongue
+  s = feedAll(s, hold(700, 400, 1480)); // same pitch again after a break counts
+  assert.equal(s.index, 3);
+});
