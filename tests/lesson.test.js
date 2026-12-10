@@ -146,3 +146,16 @@ test('wobbleMs: a long stretch out of tune still restarts the hold', () => {
   s = feedAll(s, hold(DO, 100, 400));
   assert.equal(s.index, 0);
 });
+
+test('anyNote: any steady note moves on; a held note counts once', () => {
+  let s = createLesson(notes, { anyNote: true });
+  s = feedAll(s, hold(600, 400, 0)); // nowhere near DO
+  assert.equal(s.index, 1);
+  s = feedAll(s, hold(600, 600, 420)); // still the same note: not counted again
+  assert.equal(s.index, 1);
+  s = feedAll(s, hold(700, 400, 1040)); // a new pitch: the next note
+  assert.equal(s.index, 2);
+  s = feed(s, { time: 1460, hz: null, level: 0 }); // re-tongue
+  s = feedAll(s, hold(700, 400, 1480)); // same pitch again after a break counts
+  assert.equal(s.index, 3);
+});

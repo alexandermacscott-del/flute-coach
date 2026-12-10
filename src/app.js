@@ -46,6 +46,7 @@ const app = {
   tab: 'play',
   pieceId: 'jingle-bells',
   bpm: 60,
+  easy: true, // Learn: any steady note moves on (lesson.js anyNote)
   fit: null,
   lesson: null,
   mic: { state: 'starting', listener: null, error: '' },
@@ -76,7 +77,7 @@ function loadPrefs() {
 }
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm, easy: app.easy }));
   } catch {
     // storage blocked: preferences just aren't remembered
   }
@@ -188,7 +189,7 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, LEARN_OPTIONS) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { ...LEARN_OPTIONS, anyNote: app.easy }) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
   resetBreath();
@@ -1414,6 +1415,13 @@ function wire() {
     savePrefs();
   });
   $('restart-btn').addEventListener('click', restartLesson);
+  $('easy-mode').addEventListener('change', (e) => {
+    app.easy = e.target.checked;
+    savePrefs();
+    refitLesson(true);
+    renderStage();
+    renderSheetState();
+  });
   for (const id of ['sheet', 'stage']) {
     $(id).addEventListener('click', onStaffTap);
     $(id).addEventListener('keydown', onStaffTap);
@@ -1451,6 +1459,8 @@ async function init() {
   startMic(); // the microphone is on from the start; no button needed
   const prefs = loadPrefs();
   app.bpm = Number(prefs.bpm) || app.bpm;
+  app.easy = prefs.easy ?? true; // on until notes are caught reliably (Gama, 2026-12-10)
+  $('easy-mode').checked = app.easy;
   app.store = await openStore();
   try {
     [app.flutes, app.songs] = await Promise.all([app.store.flutes.list(), app.store.songs.list()]);

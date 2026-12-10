@@ -389,6 +389,7 @@
         <button class="btn" id="restart-btn">Start over</button>
         <div class="recorder" id="recorder" aria-label="Recorder"></div>
       </div>
+      <label class="hint easy-mode"><input type="checkbox" id="easy-mode"> <strong>Easy mode:</strong> any note you play moves on to the next one, so you can play the whole song through.</label>
 
       <details class="more">
         <summary>More ways to practise</summary>
@@ -1005,7 +1006,11 @@ function better(a, b, previous) {
 // note is counted in skipped. Off (null) unless asked for.
 
 
-const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0 };
+const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0, anyNote: false };
+// anyNote (easy mode): any steady note counts as the current one, so a student
+// can play the whole song through. The next note is counted once they re-tongue
+// or move to a different pitch (more than NEW_PITCH_CENTS away).
+const NEW_PITCH_CENTS = 50;
 const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
 const MAX_FRAME_GAP_MS = 100;
 
@@ -1064,11 +1069,13 @@ function feed(state, event) {
   }
 
   const cents = pitchClassCents(event.hz, target.targetHz);
-  const inTune = Math.abs(cents) <= toleranceCents;
+  const anyNote = state.options.anyNote;
+  const inTune = anyNote || Math.abs(cents) <= toleranceCents;
   const heard = { lastHeardHz: event.hz, lastCents: cents };
 
   if (state.needRelease) {
-    const released = !inTune || event.level < state.peakLevel * releaseRatio;
+    const movedOn = anyNote && state.countedHz != null && Math.abs(pitchClassCents(event.hz, state.countedHz)) > NEW_PITCH_CENTS;
+    const released = !inTune || movedOn || event.level < state.peakLevel * releaseRatio;
     if (!released) return { ...state, ...heard, peakLevel: Math.max(state.peakLevel, event.level) };
     if (inTune) return { ...state, ...heard, needRelease: false, heldSince: null, peakLevel: event.level };
   }
@@ -1121,7 +1128,7 @@ function tried(state, gap) {
 function feedPlayed(state, played, indexAtStart) {
   if (state.done || indexAtStart !== state.index) return state;
   const target = currentNote(state);
-  if (Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
+  if (!state.options.anyNote && Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
   // The played note has ended, so a repeat of the same pitch needs no extra release.
   return { ...advance(state), needRelease: false, peakLevel: 0 };
 }
@@ -1145,7 +1152,7 @@ function advance(state) {
   const played = currentNote(state);
   const index = state.index + 1;
   const next = state.notes[index];
-  const sameAgain = next && Math.abs(pitchClassCents(next.targetHz, played.targetHz)) < toleranceOf(state, next);
+  const sameAgain = next && (state.options.anyNote || Math.abs(pitchClassCents(next.targetHz, played.targetHz)) < toleranceOf(state, next));
   return {
     ...resetAttempt(state),
     index,
@@ -1154,6 +1161,7 @@ function advance(state) {
     peakLevel: sameAgain ? state.peakLevel : 0,
     lastHeardHz: state.lastHeardHz,
     lastCents: state.lastCents,
+    countedHz: state.lastHeardHz,
     done: index >= state.notes.length,
   };
 }
@@ -2497,6 +2505,7 @@ const app = {
   tab: 'play',
   pieceId: 'jingle-bells',
   bpm: 60,
+  easy: true, // Learn: any steady note moves on (lesson.js anyNote)
   fit: null,
   lesson: null,
   mic: { state: 'starting', listener: null, error: '' },
@@ -2527,7 +2536,7 @@ function loadPrefs() {
 }
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ fluteId: app.fluteId, pieceId: app.pieceId, bpm: app.bpm, easy: app.easy }));
   } catch {
     // storage blocked: preferences just aren't remembered
   }
@@ -2639,7 +2648,7 @@ function refitLesson(keepIndex = false) {
   stopPerformance();
   app.verdicts = null;
   app.fit = flute ? fitSong(currentPiece(), flute) : null;
-  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, LEARN_OPTIONS) : null;
+  app.lesson = app.fit?.ok ? createLesson(app.fit.notes, { ...LEARN_OPTIONS, anyNote: app.easy }) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
   resetBreath();
@@ -3865,6 +3874,13 @@ function wire() {
     savePrefs();
   });
   $('restart-btn').addEventListener('click', restartLesson);
+  $('easy-mode').addEventListener('change', (e) => {
+    app.easy = e.target.checked;
+    savePrefs();
+    refitLesson(true);
+    renderStage();
+    renderSheetState();
+  });
   for (const id of ['sheet', 'stage']) {
     $(id).addEventListener('click', onStaffTap);
     $(id).addEventListener('keydown', onStaffTap);
@@ -3902,6 +3918,8 @@ async function init() {
   startMic(); // the microphone is on from the start; no button needed
   const prefs = loadPrefs();
   app.bpm = Number(prefs.bpm) || app.bpm;
+  app.easy = prefs.easy ?? true; // on until notes are caught reliably (Gama, 2026-12-10)
+  $('easy-mode').checked = app.easy;
   app.store = await openStore();
   try {
     [app.flutes, app.songs] = await Promise.all([app.store.flutes.list(), app.store.songs.list()]);

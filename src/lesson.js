@@ -14,7 +14,11 @@
 
 import { pitchClassCents } from './music.js';
 
-export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0 };
+export const LESSON_DEFAULTS = { toleranceCents: 40, holdMs: 300, releaseRatio: 0.7, giveUpMs: null, wobbleMs: 0, anyNote: false };
+// anyNote (easy mode): any steady note counts as the current one, so a student
+// can play the whole song through. The next note is counted once they re-tongue
+// or move to a different pitch (more than NEW_PITCH_CENTS away).
+const NEW_PITCH_CENTS = 50;
 export const SOUNDING_LEVEL = 0.01; // louder than this is the student playing, clear note or not
 const MAX_FRAME_GAP_MS = 100;
 
@@ -73,11 +77,13 @@ export function feed(state, event) {
   }
 
   const cents = pitchClassCents(event.hz, target.targetHz);
-  const inTune = Math.abs(cents) <= toleranceCents;
+  const anyNote = state.options.anyNote;
+  const inTune = anyNote || Math.abs(cents) <= toleranceCents;
   const heard = { lastHeardHz: event.hz, lastCents: cents };
 
   if (state.needRelease) {
-    const released = !inTune || event.level < state.peakLevel * releaseRatio;
+    const movedOn = anyNote && state.countedHz != null && Math.abs(pitchClassCents(event.hz, state.countedHz)) > NEW_PITCH_CENTS;
+    const released = !inTune || movedOn || event.level < state.peakLevel * releaseRatio;
     if (!released) return { ...state, ...heard, peakLevel: Math.max(state.peakLevel, event.level) };
     if (inTune) return { ...state, ...heard, needRelease: false, heldSince: null, peakLevel: event.level };
   }
@@ -130,7 +136,7 @@ function tried(state, gap) {
 export function feedPlayed(state, played, indexAtStart) {
   if (state.done || indexAtStart !== state.index) return state;
   const target = currentNote(state);
-  if (Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
+  if (!state.options.anyNote && Math.abs(pitchClassCents(played.hz, target.targetHz)) > toleranceOf(state, target)) return state;
   // The played note has ended, so a repeat of the same pitch needs no extra release.
   return { ...advance(state), needRelease: false, peakLevel: 0 };
 }
@@ -154,7 +160,7 @@ function advance(state) {
   const played = currentNote(state);
   const index = state.index + 1;
   const next = state.notes[index];
-  const sameAgain = next && Math.abs(pitchClassCents(next.targetHz, played.targetHz)) < toleranceOf(state, next);
+  const sameAgain = next && (state.options.anyNote || Math.abs(pitchClassCents(next.targetHz, played.targetHz)) < toleranceOf(state, next));
   return {
     ...resetAttempt(state),
     index,
@@ -163,6 +169,7 @@ function advance(state) {
     peakLevel: sameAgain ? state.peakLevel : 0,
     lastHeardHz: state.lastHeardHz,
     lastCents: state.lastCents,
+    countedHz: state.lastHeardHz,
     done: index >= state.notes.length,
   };
 }
