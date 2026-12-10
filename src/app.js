@@ -869,6 +869,20 @@ function savePracticeNow() {
   } catch {
     // storage full: keep logging in memory, the download still has it all
   }
+  sendPracticeToPc();
+}
+
+/**
+ * On the PC, the app's own little server (windows/server.py) keeps a copy of
+ * the practice data in practice-log.json next to the app, so it can be looked
+ * at without downloading anything. Elsewhere (phones, GitHub Pages) this does
+ * nothing.
+ */
+function sendPracticeToPc(beacon = false) {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  const body = JSON.stringify(practiceExport());
+  if (beacon && navigator.sendBeacon) navigator.sendBeacon('/practice-log', new Blob([body], { type: 'application/json' }));
+  else fetch('/practice-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
 }
 window.addEventListener('pagehide', savePracticeNow);
 
@@ -888,15 +902,24 @@ function renderPracticeData() {
     : 'Nothing recorded yet. Play on the Play a song tab and every note is written down.';
 }
 
-function downloadPracticeData() {
+function practiceExport() {
   const flute = selectedFlute();
-  const data = {
+  return {
     app: 'flute-coach practice log',
     exportedAt: new Date().toISOString(),
     flute: flute ? { name: flute.name, homeMidi: flute.homeMidi, fingerings: flute.fingerings.map((f) => ({ ...f, hz: Math.round(fingeringHz(flute, f) * 100) / 100 })) } : null,
     summary: summarizePractice(practiceEntries),
+    flutes: app.flutes,
+    breathCents: app.breath?.offsetCents ?? 0,
+    easy: app.easy,
     entries: practiceEntries,
   };
+}
+
+function downloadPracticeData() {
+  savePracticeSoon();
+  savePracticeNow();
+  const data = practiceExport();
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `flute-practice-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json` });
   document.body.append(a);
@@ -911,7 +934,12 @@ async function tuneToMyPlaying() {
   if (!flute) return;
   const { flute: tuned, changes, shiftCents } = tuneFromPractice(flute, practiceEntries);
   if (changes.length === 0) {
-    toast('Nothing to change yet: play each note a few more times first.');
+    const mine = practiceEntries.filter((e) => e.flute === flute.name).length;
+    toast(mine < 10
+      ? `Only ${mine} notes recorded on ${flute.name} so far: play a few more, then press Tune again.`
+      : Math.abs(shiftCents) < 15
+        ? `${flute.name} already matches how you play (about ${Math.abs(shiftCents)} cents off overall). Nothing to change.`
+        : `Could not tune ${flute.name} from these notes yet: play each note of the song a few more times, then try again.`);
     return;
   }
   await saveFlute(tuned);
@@ -1471,6 +1499,7 @@ async function init() {
   app.fluteId = app.flutes.some((f) => f.id === prefs.fluteId) ? prefs.fluteId : app.flutes[0]?.id ?? null;
   resetTeach();
   refitLesson();
+  sendPracticeToPc(); // the PC copy is current from the start
   document.body.dataset.ready = 'true';
   renderAll();
   songPreview();
