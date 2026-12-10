@@ -22,6 +22,7 @@ import { playSequence, playTone } from './synth.js';
 import { startRecording } from './recorder.js';
 import { openStore } from './store.js';
 import { tuneFromPractice } from './tune.js';
+import { breathAdjust, breathFeed, breathFromHistory, createBreath } from './breath.js';
 import { createPracticeLog, practiceLogFeed, summarizePractice, PRACTICE_LOG_LIMIT } from './practice-log.js';
 import { fluteSvg, holesText } from './ui/flute-svg.js';
 import { layoutRows, staffInfo, staffRowSvg } from './ui/staff.js';
@@ -57,6 +58,7 @@ const app = {
   rec: { state: 'idle', handle: null, blob: null, url: '', startIndex: 0, startedAt: 0, timer: 0 },
   lessonSeg: createSegmenter(), // Learn: whole played notes, see onLessonPitch
   lessonFrames: [], // Learn: lesson index at each recent frame
+  breath: null, // listening adjusted to the player's breath (breath.js); set by resetBreath()
   perf: null, // Play the song: { state (performance.js), seg (segment.js) }
   verdicts: null, // colours on the sheet: one verdict (or null) per song note
   staff: null, // the fitted song laid out for the staff (ui/staff.js)
@@ -189,6 +191,7 @@ function refitLesson(keepIndex = false) {
   app.lesson = app.fit?.ok ? createLesson(app.fit.notes, LEARN_OPTIONS) : null;
   app.staff = app.fit?.ok ? staffInfo(app.fit.notes, currentPiece().beatsPerBar ?? 4) : null;
   if (app.lesson && keepIndex) app.lesson = jumpTo(app.lesson, oldIndex);
+  resetBreath();
 }
 
 function noteName(note) {
@@ -768,10 +771,11 @@ function toggleMic(stateAtPress = app.mic.state) {
 function onPitch(event) {
   if (event.time < app.mutedUntil || app.rec.state === 'recording') return;
   if (app.tab === 'play') {
-    logPractice(event);
-    if (app.perf) onPerformancePitch(event);
-    else if (app.playAlong) onPlayAlongPitch(event);
-    else onLessonPitch(event);
+    logPractice(event); // the log keeps what was really played
+    const heard = { ...event, hz: breathAdjust(app.breath, event.hz) };
+    if (app.perf) onPerformancePitch(heard);
+    else if (app.playAlong) onPlayAlongPitch(heard);
+    else onLessonPitch(heard);
   } else if (app.tab === 'teach') {
     onTeachPitch(event);
   }
@@ -790,6 +794,25 @@ function loadPracticeEntries() {
   } catch {
     return [];
   }
+}
+
+/**
+ * Start the breath adjustment from this flute's practice history: only notes
+ * played since the flute was last changed (taught or tuned), because those
+ * were judged against the pitches it has now.
+ */
+function resetBreath() {
+  const flute = selectedFlute();
+  if (!flute) {
+    app.breath = createBreath();
+    return;
+  }
+  const since = flute.updatedAt ?? 0;
+  const cents = practiceEntries
+    .filter((e) => e.flute === flute.name && (!e.at || Date.parse(e.at) > since))
+    .map((e) => e.cents);
+  app.breath = breathFromHistory(cents);
+  renderPracticeData();
 }
 
 /** The note the app wants right now on the Play tab, in whichever mode. */
@@ -820,7 +843,10 @@ function logPractice(event) {
   practiceLog = out.state;
   if (out.entries.length === 0) return;
   const flute = selectedFlute();
-  for (const e of out.entries) practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
+  for (const e of out.entries) {
+    practiceEntries.push({ ...e, flute: flute?.name ?? null, song: currentPiece()?.title ?? null });
+    app.breath = breathFeed(app.breath, e.cents);
+  }
   if (practiceEntries.length > PRACTICE_LOG_LIMIT) practiceEntries = practiceEntries.slice(-PRACTICE_LOG_LIMIT);
   savePracticeSoon();
   renderPracticeData();
@@ -852,8 +878,12 @@ function renderPracticeData() {
   const summary = summarizePractice(practiceEntries.slice(-200))
     .map((s) => `${s.expected} ${s.medianCents > 0 ? '+' : ''}${Math.round(s.medianCents)}`)
     .join(' · ');
+  const shift = app.breath?.offsetCents ?? 0;
+  const adjust = Math.abs(shift) >= 10
+    ? ` The app now listens ${Math.abs(Math.round(shift))} cents ${shift > 0 ? 'higher' : 'lower'} to match your breath.`
+    : '';
   count.textContent = n
-    ? `${n} notes recorded. Recently, cents off per note (+ is high): ${summary}`
+    ? `${n} notes recorded. Recently, cents off per note (+ is high): ${summary}.${adjust}`
     : 'Nothing recorded yet. Play on the Play a song tab and every note is written down.';
 }
 
